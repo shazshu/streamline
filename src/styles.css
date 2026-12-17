@@ -111,3 +111,24 @@ h2 { color: #f3f1f6; letter-spacing: -.25px; }
   letter-spacing: -0.35px;
   line-height: 1.35;
 }
+
+
+/* Low-contrast interactive dot field, kept behind all interface content */
+.dot-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .72;
+}
+.app-shell > .dot-field ~ .sidebar,
+.app-shell > .dot-field ~ .main-content {
+  position: relative;
+  z-index: 1;
+}
+.app-shell > .dot-field ~ .sidebar {
+  position: fixed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot-field { opacity: .42; }
+}
