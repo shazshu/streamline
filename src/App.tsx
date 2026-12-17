@@ -65,17 +65,17 @@ export default function App() {
         client.call('GetSceneList'), client.call('GetStreamStatus'), client.call('GetRecordStatus'), client.call('GetStats')
       ]);
       setObs(client);
-      setScenes(sceneData.scenes.map((s: { sceneName: string }) => s.sceneName));
+      setScenes(sceneData.scenes.map(s => String(s.sceneName)));
       setCurrentScene(sceneData.currentProgramSceneName);
       setStreamActive(streamData.outputActive);
       setRecording(recordData.outputActive);
       setStreamStats({ bitrate: 0, fps: Math.round(stats.activeFps || 0), dropped: 0, duration: '00:00:00' });
       setObsState('connected'); setShowConnect(false); setToast('OBS connection established');
-      client.on('CurrentProgramSceneChanged', (d: { sceneName: string }) => setCurrentScene(d.sceneName));
-      client.on('StreamStateChanged', (d: { outputActive: boolean }) => setStreamActive(d.outputActive));
-      client.on('RecordStateChanged', (d: { outputActive: boolean }) => setRecording(d.outputActive));
-      client.on('Stats', (d: { activeFps: number; outputSkippedFrames: number; outputTotalFrames: number }) => {
-        setStreamStats(s => ({ ...s, fps: Math.round(d.activeFps || 0), dropped: d.outputSkippedFrames || 0 }));
+      client.on('CurrentProgramSceneChanged', d => setCurrentScene(String(d.sceneName ?? '')));
+      client.on('StreamStateChanged', d => setStreamActive(Boolean(d.outputActive)));
+      client.on('RecordStateChanged', d => setRecording(Boolean(d.outputActive)));
+      client.on('Stats', d => {
+        setStreamStats(s => ({ ...s, fps: Math.round(Number(d.activeFps) || 0), dropped: Number(d.outputSkippedFrames) || 0 }));
       });
       client.on('ConnectionClosed', () => { setObsState('disconnected'); setObs(null); });
     } catch (e) {
@@ -101,7 +101,7 @@ export default function App() {
     if (!obs) { setToast('Connect OBS first'); return; }
     try {
       const data = await obs.call('GetSceneList');
-      setScenes(data.scenes.map((scene: { sceneName: string }) => scene.sceneName));
+      setScenes(data.scenes.map(scene => String(scene.sceneName)));
       setCurrentScene(data.currentProgramSceneName);
       setToast('Scene collection refreshed');
     } catch (e) { setToast(e instanceof Error ? e.message : 'Could not refresh scenes'); }
