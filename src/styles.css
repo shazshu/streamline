@@ -647,181 +647,76 @@ html, body, *, *::before, *::after {
 }
 
 
-/* Refined light-mode icon palette: soft violet for utility, Twitch purple for active states */
+
+
+/* Canonical icon theming.
+   Lucide icons draw with stroke="currentColor", so set colour on the SVG root.
+   Do not force stroke/fill onto every child: that was overriding individual icon geometry. */
+.app-shell {
+  --icon-default: #a19daa;
+  --icon-muted: #85818e;
+  --icon-accent: #c29eff;
+  --icon-on-accent: #ffffff;
+}
+.app-shell[data-theme="light"] {
+  --icon-default: #62358f;
+  --icon-muted: #72558f;
+  --icon-accent: #9147ff;
+  --icon-on-accent: #ffffff;
+}
+.app-shell svg:not(.cat-art) {
+  color: var(--icon-default);
+}
+.app-shell[data-theme="light"] svg:not(.cat-art) {
+  color: var(--icon-default) !important;
+}
+/* Main navigation and active/interactive states */
+.app-shell .nav-item svg,
+.app-shell .icon-button svg,
+.app-shell .workspace-switch > svg,
+.app-shell .tool-row > svg {
+  color: var(--icon-muted);
+}
 .app-shell[data-theme="light"] .nav-item svg,
 .app-shell[data-theme="light"] .icon-button svg,
-.app-shell[data-theme="light"] .workspace-icon svg,
-.app-shell[data-theme="light"] .tool-icon svg,
-.app-shell[data-theme="light"] .metric-icon svg,
-.app-shell[data-theme="light"] .integration-logo svg,
-.app-shell[data-theme="light"] .help-icon svg,
 .app-shell[data-theme="light"] .workspace-switch > svg,
-.app-shell[data-theme="light"] .text-button svg,
-.app-shell[data-theme="light"] .tool-row svg {
-  color: #72558f !important;
-  stroke: currentColor;
+.app-shell[data-theme="light"] .tool-row > svg {
+  color: var(--icon-default) !important;
+}
+.app-shell .nav-item.active svg,
+.app-shell .nav-item:hover svg,
+.app-shell .theme-toggle svg,
+.app-shell .text-button svg {
+  color: var(--icon-accent);
 }
 .app-shell[data-theme="light"] .nav-item.active svg,
+.app-shell[data-theme="light"] .nav-item:hover svg,
 .app-shell[data-theme="light"] .theme-toggle svg,
+.app-shell[data-theme="light"] .text-button svg {
+  color: var(--icon-accent) !important;
+}
+/* Icon tiles use a restrained lavender surface in light mode */
+.app-shell[data-theme="light"] .workspace-icon,
+.app-shell[data-theme="light"] .tool-icon,
+.app-shell[data-theme="light"] .metric-icon,
+.app-shell[data-theme="light"] .integration-logo,
+.app-shell[data-theme="light"] .help-icon,
+.app-shell[data-theme="light"] .method-icon,
+.app-shell[data-theme="light"] .empty-icon,
+.app-shell[data-theme="light"] .preview-symbol,
+.app-shell[data-theme="light"] .orbit-core {
+  color: var(--icon-accent) !important;
+}
+/* Primary buttons are purple, therefore their icons must be white */
+.app-shell .button-primary svg {
+  color: var(--icon-on-accent) !important;
+}
 .app-shell[data-theme="light"] .button-primary svg,
-.app-shell[data-theme="light"] .nav-item:hover svg {
-  color: #9147ff !important;
-}
-.app-shell[data-theme="light"] .workspace-icon,
-.app-shell[data-theme="light"] .tool-icon,
-.app-shell[data-theme="light"] .metric-icon,
-.app-shell[data-theme="light"] .integration-logo,
-.app-shell[data-theme="light"] .help-icon {
-  color: #72558f !important;
-  background: #f1eafb !important;
-  border-color: #e1d3f1 !important;
-}
-.app-shell[data-theme="light"] .icon-button {
-  color: #72558f !important;
-}
-.app-shell[data-theme="light"] .icon-button:hover {
-  color: #9147ff !important;
-  background: #f1eafb !important;
-  border-color: #e1d3f1 !important;
-}
-
-/* Slightly larger wordmark, retaining its proportions and alignment */
-.brand-lockup img {
-  width: 188px;
-  height: 40px;
-  object-fit: contain;
-  object-position: left center;
-}
-
-/* Faster patrol with a genuine alternating pixel-step gait */
-.cat-walk {
-  animation-duration: 5.6s;
-}
-.pixel-cat-leg {
-  fill: #9147ff;
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-}
-.pixel-cat-leg-a {
-  animation: pixel-cat-step-a .34s steps(2, end) infinite;
-}
-.pixel-cat-leg-b {
-  animation: pixel-cat-step-b .34s steps(2, end) infinite;
-}
-.cat-buddy.is-poked .pixel-cat-leg-a,
-.cat-buddy.is-poked .pixel-cat-leg-b {
-  animation-play-state: paused;
-}
-@keyframes pixel-cat-step-a {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-@keyframes pixel-cat-step-b {
-  0%, 100% { transform: translateY(-3px); }
-  50% { transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pixel-cat-leg-a, .pixel-cat-leg-b { animation: none; }
-}
-
-
-/* Global light-mode icon pass: every interface SVG uses the same violet family */
-.app-shell[data-theme="light"] svg:not(.cat-art) {
-  color: #72558f !important;
-  stroke: currentColor;
-}
-.app-shell[data-theme="light"] button svg:not(.cat-art),
-.app-shell[data-theme="light"] a svg:not(.cat-art),
-.app-shell[data-theme="light"] [role="button"] svg:not(.cat-art) {
-  color: #72558f !important;
-}
-.app-shell[data-theme="light"] .nav-item.active svg:not(.cat-art),
-.app-shell[data-theme="light"] .nav-item:hover svg:not(.cat-art),
-.app-shell[data-theme="light"] .theme-toggle svg:not(.cat-art),
-.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) {
-  color: #9147ff !important;
-}
-.app-shell[data-theme="light"] .workspace-icon svg:not(.cat-art),
-.app-shell[data-theme="light"] .tool-icon svg:not(.cat-art),
-.app-shell[data-theme="light"] .metric-icon svg:not(.cat-art),
-.app-shell[data-theme="light"] .integration-logo svg:not(.cat-art),
-.app-shell[data-theme="light"] .help-icon svg:not(.cat-art) {
-  color: #72558f !important;
-}
-
-/* Make the STREAMLINE wordmark unmistakably readable without changing its artwork */
-.brand-lockup img {
-  width: 226px;
-  height: 49px;
-  object-fit: contain;
-  object-position: left center;
-}
-
-
-/* Light-mode icon correction: stronger violet strokes for reliable contrast */
-.app-shell[data-theme="light"] svg:not(.cat-art) {
-  color: #62358f !important;
-  stroke: #62358f !important;
-  stroke-width: 2.1px;
-  opacity: 1 !important;
-}
-.app-shell[data-theme="light"] svg:not(.cat-art) * {
-  stroke: currentColor !important;
-}
-.app-shell[data-theme="light"] .metric-icon,
-.app-shell[data-theme="light"] .tool-icon,
-.app-shell[data-theme="light"] .workspace-icon,
-.app-shell[data-theme="light"] .integration-logo,
-.app-shell[data-theme="light"] .help-icon {
-  background: #f0e8fa !important;
-  border-color: #d8c4ef !important;
-  color: #62358f !important;
-}
-.app-shell[data-theme="light"] .nav-item.active svg:not(.cat-art),
-.app-shell[data-theme="light"] .nav-item:hover svg:not(.cat-art),
-.app-shell[data-theme="light"] .theme-toggle svg:not(.cat-art),
-.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) {
-  color: #9147ff !important;
-  stroke: #9147ff !important;
-}
-
-
-/* Theme-safe icon contrast across all screens and controls */
-.app-shell[data-theme="light"] svg:not(.cat-art) {
-  color: #62358f !important;
-  stroke: currentColor !important;
-}
-.app-shell[data-theme="light"] svg:not(.cat-art) path,
-.app-shell[data-theme="light"] svg:not(.cat-art) line,
-.app-shell[data-theme="light"] svg:not(.cat-art) polyline,
-.app-shell[data-theme="light"] svg:not(.cat-art) polygon,
-.app-shell[data-theme="light"] svg:not(.cat-art) circle,
-.app-shell[data-theme="light"] svg:not(.cat-art) rect {
-  stroke: currentColor !important;
-}
-.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) {
+.app-shell[data-theme="light"] .button-primary svg * {
   color: #ffffff !important;
-  stroke: #ffffff !important;
-}
-.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) * {
   stroke: currentColor !important;
 }
-.app-shell[data-theme="light"] .button-secondary svg:not(.cat-art),
-.app-shell[data-theme="light"] .button-ghost svg:not(.cat-art),
-.app-shell[data-theme="light"] .text-button svg:not(.cat-art),
-.app-shell[data-theme="light"] .icon-button svg:not(.cat-art),
-.app-shell[data-theme="light"] .tool-row svg:not(.cat-art),
-.app-shell[data-theme="light"] .checklist-note svg:not(.cat-art),
-.app-shell[data-theme="light"] .privacy-note svg:not(.cat-art),
-.app-shell[data-theme="light"] .security-note svg:not(.cat-art),
-.app-shell[data-theme="light"] .control-warning svg:not(.cat-art),
-.app-shell[data-theme="light"] .analytics-notice svg:not(.cat-art) {
-  color: #62358f !important;
-  stroke: currentColor !important;
-}
-.app-shell[data-theme="light"] .nav-item.active svg:not(.cat-art),
-.app-shell[data-theme="light"] .nav-item:hover svg:not(.cat-art),
-.app-shell[data-theme="light"] .theme-toggle svg:not(.cat-art) {
+/* Keep Twitch brand purple distinct from generic utility icons */
+.app-shell[data-theme="light"] .twitch-logo svg {
   color: #9147ff !important;
-  stroke: currentColor !important;
 }
