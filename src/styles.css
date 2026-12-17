@@ -2,3 +2,103 @@
 @media(max-width:1100px){.page-wrap{padding:30px 25px 22px}.topbar{padding:0 25px}.overview-grid{grid-template-columns:1.2fr 1fr}.metric-card{padding:13px}.metric-card>strong{font-size:23px}.sidebar{width:220px}.main-content{margin-left:220px}}
 @media(max-width:850px){.sidebar{transform:translateX(-100%);transition:transform .22s;box-shadow:20px 0 50px #0008}.sidebar.sidebar-open{transform:translateX(0)}.main-content{margin-left:0}.mobile-menu{display:grid}.topbar{padding:0 20px}.page-wrap{padding:27px 20px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-grid,.lower-grid{grid-template-columns:1fr}.producer-layout{grid-template-columns:1fr}.production-layout,.settings-layout{grid-template-columns:1fr}.analytics-empty{grid-template-columns:1fr}.analytics-graphic{margin:10px 0 22px}.page-heading{align-items:flex-start}.page-heading>.button,.page-heading>.free-chip{margin-top:22px}}
 @media(max-width:560px){.page-wrap{padding:23px 14px}.topbar{height:58px;padding:0 14px}.topbar-right{gap:9px}.breadcrumb{font-size:8px}.connection-pill{font-size:8px;padding:6px 7px}.top-avatar{display:none}.page-heading{display:block}.page-heading>.button,.page-heading>.free-chip{margin-top:15px}.metric-grid{gap:8px}.metric-card{min-height:103px;padding:11px}.metric-card>strong{font-size:21px}.metric-top>span{font-size:8px}.panel{padding:14px}.control-row{flex-wrap:wrap}.control-row .button{flex:1 1 40%}.page-footer{flex-direction:column;font-size:7px}.health-stats{grid-template-columns:1fr}.settings-detail{flex-direction:column;gap:4px}.free-chip{width:max-content}.modal-backdrop{padding:12px}.connect-modal{padding:18px}}
+
+
+/* STREAMLINE visual refinement: typography, hierarchy and flat surfaces */
+@import url('https://fonts.googleapis.com/css2?family=Doto:wght@700;800;900&display=swap');
+
+:root {
+  --purple: #9147ff;
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
+  --surface-0: #09090b;
+  --surface-1: #101014;
+  --surface-2: #15151a;
+  --line: #29282f;
+}
+
+body { background: var(--surface-0); color: #f3f1f6; }
+.app-shell { background: var(--surface-0); }
+.sidebar { background: #0b0b0e; border-right-color: #242329; }
+.topbar { background: #0b0b0e; backdrop-filter: none; border-bottom-color: #242329; }
+.page-wrap { max-width: 1540px; padding-top: 42px; padding-bottom: 34px; }
+.page-heading { margin-bottom: 32px; align-items: center; }
+h1 {
+  font-family: 'Doto', 'Barlow Condensed', sans-serif;
+  font-size: clamp(34px, 3.7vw, 49px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -1.5px;
+  text-transform: uppercase;
+  margin: 13px 0 9px;
+}
+h1 em { color: #a970ff; font-style: normal; }
+h2 { color: #f3f1f6; letter-spacing: -.25px; }
+.page-heading p { color: #a19daa; font-size: 13px; line-height: 1.55; }
+.eyebrow { color: #aaa4b2; letter-spacing: 1.35px; }
+.eyebrow-line { background: var(--purple); }
+
+.sidebar, .workspace-switch, .help-card, .profile-row,
+.metric-card, .panel, .live-preview, .connection-visual,
+.free-chip, .method-note, .scene-item, .health-stats>div,
+.analytics-notice, .setup-guide, .connect-modal, .toast {
+  background-image: none !important;
+}
+.workspace-switch { background-color: #121116; border-color: #2c2933; }
+.nav-item.active { background: #1a1424; border-color: #463064; }
+.nav-item.active svg, .nav-item.active small { color: #bd98ff; }
+.nav-item:hover { background: #17151c; }
+.metric-card, .panel { background-color: #111115; border-color: #2b2931; border-radius: 7px; }
+.metric-card { padding: 18px 19px 17px; min-height: 120px; }
+.metric-top { margin-bottom: 14px; }
+.metric-top>span, .mini-label { color: #a29caa; letter-spacing: .95px; }
+.metric-card>strong { font-family: 'Barlow Condensed', sans-serif; font-size: 29px; letter-spacing: .1px; }
+.metric-card>small { color: #96909d; font-size: 11px; }
+.metric-icon { background: #1a1720; border-color: #393044; color: #b88aff; }
+.overview-grid, .lower-grid { gap: 16px; margin-bottom: 16px; }
+.panel { padding: 20px; }
+.panel-header { margin-bottom: 19px; }
+.panel-header h2 { font-size: 17px; }
+.live-preview { background-color: #0e0e12; border-color: #302d36; }
+.live-preview:before { opacity: .45; }
+.preview-symbol { background: #21182d; border-color: #7551a2; color: #c6a4ff; box-shadow: none; }
+.connection-visual { background-color: #0e0e12; }
+.connection-orbit, .connection-orbit.is-connected { box-shadow: none; }
+.connection-orbit:before, .connection-orbit:after { animation: none; }
+.orbit-core { background: #21182d; color: #c6a4ff; }
+.orbit-point { background: #a970ff; box-shadow: none; }
+.button-primary { background: #9147ff; border-color: #9147ff; box-shadow: none; }
+.button-primary:hover { background: #a15cff; border-color: #a15cff; box-shadow: none; }
+.button-secondary, .button-ghost { box-shadow: none; }
+.connection-pill.online { background: #102017; }
+.connection-pill.pending { background: #211b12; }
+.control-warning, .security-note, .analytics-notice, .method-note {
+  background-color: #15121b; border-color: #393044;
+}
+.free-chip { background-color: #1a1423; border-color: #45315f; }
+.form-field input, .form-field select, .form-field textarea { background-color: #0c0c10; }
+.form-field input:focus, .form-field select:focus, .form-field textarea:focus {
+  border-color: #9b65f5; box-shadow: 0 0 0 2px #9147ff20;
+}
+.tag-cloud span { background-color: #191520; border-color: #443452; color: #d0b5ff; }
+.scene-item { background-color: #0e0e12; }
+.scene-item.selected { background-color: #1a1423; border-color: #8050b8; }
+.check-box.checked { background: #7540c4; border-color: #a477e8; }
+.toggle-button.on { background: #7540c4; border-color: #a477e8; }
+.text-button { color: #bd98ff; }
+.text-button:hover { color: #dfcaff; }
+.empty-icon, .method-icon { background: #21182d; color: #c6a4ff; border-color: #49365f; }
+.toast { background-color: #1a1423; border-color: #594078; box-shadow: none; }
+.output-block h3 { color: #f3f1f6; }
+.description-output { color: #c7c2ce; }
+.page-footer { color: #77717e; }
+.page-footer i { color: #b88aff; }
+
+@media (max-width: 1100px) {
+  .page-wrap { padding-top: 32px; }
+}
+@media (max-width: 560px) {
+  .page-wrap { padding-top: 24px; }
+  h1 { font-size: clamp(30px, 9vw, 39px); letter-spacing: -1px; }
+  .panel { padding: 16px; }
+}
