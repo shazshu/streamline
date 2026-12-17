@@ -4,7 +4,7 @@ import {
   Activity, AudioLines, Bell, Bot, Check, ChevronDown, CircleHelp, Clapperboard,
   Command, Copy, ExternalLink, Gamepad2, Gauge, LayoutDashboard, Link2, Menu,
   MessageSquare, Monitor, Radio, RefreshCw, Settings, ShieldCheck, Sparkles,
-  Square, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap
+  Square, Sun, Moon, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap
 } from 'lucide-react';
 
 type Page = 'overview' | 'producer' | 'production' | 'analytics' | 'settings';
@@ -40,6 +40,11 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [showConnect, setShowConnect] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('streamline-theme') as 'dark' | 'light') || 'dark');
+
+  useEffect(() => {
+    localStorage.setItem('streamline-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     const savedHost = localStorage.getItem('streamline-obs-host');
@@ -128,7 +133,7 @@ export default function App() {
 
   const navLabel = useMemo(() => navItems.find(n => n.id === page)?.label ?? 'Settings', [page]);
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-theme={theme}>
     <DotField />
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><img src="/streamline-wordmark.webp" alt="STREAMLINE" /><span className="brand-version">WORKSPACE / 001</span></div>
@@ -141,7 +146,7 @@ export default function App() {
     </aside>
 
     <main className="main-content">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button><span className="breadcrumb">WORKSPACE <span>/</span> {navLabel.toUpperCase()}</span></div><div className="topbar-right"><div className={`connection-pill ${statusClass}`}><span className="status-dot"/>{statusLabel}</div><button className="icon-button notification-button" title="Notifications"><Bell size={17}/><i/></button><div className="top-avatar">S</div></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button><span className="breadcrumb">WORKSPACE <span>/</span> {navLabel.toUpperCase()}</span></div><div className="topbar-right"><button className="theme-toggle icon-button" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><div className={`connection-pill ${statusClass}`}><span className="status-dot"/>{statusLabel}</div><button className="icon-button notification-button" title="Notifications"><Bell size={17}/><i/></button><div className="top-avatar">S</div></div></header>
 
       <div className="page-wrap">
         {page === 'overview' && <>
@@ -332,7 +337,7 @@ function CatBuddy() {
   return <div className={`cat-buddy ${poked ? 'is-poked' : ''}`}>
     <div className="cat-message" aria-live="polite">{messages[mood]}</div>
     <button className="cat-poke" type="button" onClick={pokeCat} aria-label="Poke the motivational cat" title="Poke me">
-      <svg className="cat-art" viewBox="0 0 64 64" role="img" aria-hidden="true" shapeRendering="crispEdges">
+      <span className="cat-walk"><svg className="cat-art" viewBox="0 0 64 64" role="img" aria-hidden="true" shapeRendering="crispEdges">
         <path className="pixel-cat-tail" d="M43 43h8v-6h6v-8h-6v5h-5v5h-3z"/>
         <path className="pixel-cat-body" d="M16 29h32v25h-5v5h-7v-5H26v5h-7v-5h-3z"/>
         <path className="pixel-cat-head" d="M14 17h6V9h8v5h12V9h8v8h5v23H14z"/>
@@ -340,7 +345,7 @@ function CatBuddy() {
         <rect className="pixel-cat-eye" x="39" y="25" width="4" height="5"/>
         <path className="pixel-cat-nose" d="M32 32h3v3h-3z"/>
         <path className="pixel-cat-mouth" d="M33 35v3h-4m4-3v3h4"/>
-      </svg>
+      </svg></span>
       <span className="cat-poke-orb"/>
       <span className="cat-hint">POKE ME</span>
     </button>
