@@ -345,3 +345,30 @@ html, body, *, *::before, *::after {
     cursor: auto !important;
   }
 }
+
+
+/* Small final adjustment: one cursor size step down and slightly lighter panel fill */
+.metric-card,
+.panel,
+.workspace-switch,
+.help-card,
+.setup-guide,
+.health-stats > div,
+.scene-item,
+.form-field input,
+.form-field select,
+.form-field textarea,
+.live-preview,
+.connection-visual,
+.method-note,
+.analytics-notice,
+.free-chip {
+  background-color: rgba(16, 16, 20, 0.64) !important;
+}
+.live-preview,
+.connection-visual {
+  background-color: rgba(10, 10, 14, 0.58) !important;
+}
+:root {
+  --streamline-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='23' viewBox='0 0 285 276'%3E%3Cg fill='%239147FF'%3E%3Cpath d='M54 19L30 43L30 45L55 71L30 96L30 98L55 123L82 97L241 256L267 230L108 71L134 44L109 19L107 19L82 44L56 19Z'/%3E%3Cpath d='M55 178L30 203L55 229L80 205L80 203Z'/%3E%3Cpath d='M56 125L52 127L30 150L55 176L80 151L80 149Z'/%3E%3Cpath d='M214 19L189 44L215 69L240 44Z'/%3E%3Cpath d='M161 19L136 44L162 69L187 44Z'/%3E%3C/g%3E%3C/svg%3E") 2 2;
+}
