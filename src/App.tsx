@@ -318,7 +318,22 @@ function CatBuddy() {
     "That was almost clean. I'll allow it.",
     "Go live. Your viewers have postponed enough.",
     "Missed that shot? The wall was acting suspicious.",
-    "Drink water. You are not a cactus, streamer."
+    "Drink water. You are not a cactus, streamer.",
+    "Your bitrate is stable. Your decision-making? Pending.",
+    "That was not a warm-up. That was a public rehearsal.",
+    "Chat said 'one more game'. Chat is a terrible influence.",
+    "The loading screen has seen more commitment than you.",
+    "Your stream is live. Your excuses are not.",
+    "Maybe check the minimap before filing a missing-person report.",
+    "Bold strategy. Let's see if it survives contact with reality.",
+    "You can blame lag after checking your settings. In that order.",
+    "That clutch was so close it deserves its own documentary.",
+    "Your chair has carried this stream. Show it some respect.",
+    "Hydrate. Even your GPU gets better cooling than you.",
+    "Stop tabbing out. The game is starting to miss you.",
+    "The viewers are here. Try not to make this a training video.",
+    "A little scuffed? Yes. Unrecoverable? Not even close.",
+    "Queue again. Surely the next lobby has better judgement."
   ];
   const [mood, setMood] = useState(0);
   const [poked, setPoked] = useState(false);
@@ -330,7 +345,12 @@ function CatBuddy() {
   }, [poked, mood]);
 
   function pokeCat() {
-    setMood(value => (value + 1) % messages.length);
+    setMood(current => {
+      if (messages.length < 2) return 0;
+      let next = Math.floor(Math.random() * messages.length);
+      while (next === current) next = Math.floor(Math.random() * messages.length);
+      return next;
+    });
     setPoked(true);
   }
 
