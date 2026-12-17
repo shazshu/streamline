@@ -132,3 +132,55 @@ h2 { color: #f3f1f6; letter-spacing: -.25px; }
 @media (prefers-reduced-motion: reduce) {
   .dot-field { opacity: .42; }
 }
+
+
+/* Let the interactive dot field show softly through the interface surfaces */
+.metric-card,
+.panel,
+.workspace-switch,
+.help-card,
+.connect-modal,
+.setup-guide,
+.health-stats > div,
+.scene-item,
+.form-field input,
+.form-field select,
+.form-field textarea,
+.live-preview,
+.connection-visual {
+  background-color: rgba(17, 17, 21, 0.76);
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.metric-card,
+.panel {
+  border-color: rgba(116, 108, 130, 0.27);
+}
+.live-preview,
+.connection-visual {
+  background-color: rgba(12, 12, 16, 0.68);
+}
+.workspace-switch,
+.help-card,
+.setup-guide,
+.scene-item {
+  background-color: rgba(18, 17, 23, 0.72);
+}
+.connect-modal {
+  background-color: rgba(21, 19, 26, 0.9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* Custom pixel-built pointer inspired by the supplied cursor reference */
+:root {
+  --streamline-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath fill='%239147FF' d='M4 3 L4 29 L11 22 L18 36 L24 33 L17 19 L29 19 Z'/%3E%3Cpath fill='%239147FF' d='M28 3 L32 7 L28 11 L24 7 Z M34 3 L38 7 L34 11 L30 7 Z M4 32 L8 36 L4 40 L0 36 Z'/%3E%3C/svg%3E") 3 3;
+}
+html, body, button, a, input, select, textarea, [role="button"] {
+  cursor: var(--streamline-cursor), auto !important;
+}
+@media (pointer: coarse) {
+  html, body, button, a, input, select, textarea, [role="button"] {
+    cursor: auto !important;
+  }
+}
