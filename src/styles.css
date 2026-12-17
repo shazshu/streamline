@@ -723,3 +723,36 @@ html, body, *, *::before, *::after {
 @media (prefers-reduced-motion: reduce) {
   .pixel-cat-leg-a, .pixel-cat-leg-b { animation: none; }
 }
+
+
+/* Global light-mode icon pass: every interface SVG uses the same violet family */
+.app-shell[data-theme="light"] svg:not(.cat-art) {
+  color: #72558f !important;
+  stroke: currentColor;
+}
+.app-shell[data-theme="light"] button svg:not(.cat-art),
+.app-shell[data-theme="light"] a svg:not(.cat-art),
+.app-shell[data-theme="light"] [role="button"] svg:not(.cat-art) {
+  color: #72558f !important;
+}
+.app-shell[data-theme="light"] .nav-item.active svg:not(.cat-art),
+.app-shell[data-theme="light"] .nav-item:hover svg:not(.cat-art),
+.app-shell[data-theme="light"] .theme-toggle svg:not(.cat-art),
+.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) {
+  color: #9147ff !important;
+}
+.app-shell[data-theme="light"] .workspace-icon svg:not(.cat-art),
+.app-shell[data-theme="light"] .tool-icon svg:not(.cat-art),
+.app-shell[data-theme="light"] .metric-icon svg:not(.cat-art),
+.app-shell[data-theme="light"] .integration-logo svg:not(.cat-art),
+.app-shell[data-theme="light"] .help-icon svg:not(.cat-art) {
+  color: #72558f !important;
+}
+
+/* Make the STREAMLINE wordmark unmistakably readable without changing its artwork */
+.brand-lockup img {
+  width: 212px;
+  height: 46px;
+  object-fit: contain;
+  object-position: left center;
+}
