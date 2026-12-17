@@ -247,3 +247,46 @@ html, body, button, a, input, select, textarea, [role="button"] {
     cursor: auto !important;
   }
 }
+
+
+/* Make the dot field visibly pass through the interface surfaces */
+.app-shell,
+.main-content,
+.page-wrap { background: transparent !important; }
+.dot-field { opacity: .88 !important; }
+.metric-card,
+.panel,
+.workspace-switch,
+.help-card,
+.setup-guide,
+.health-stats > div,
+.scene-item,
+.form-field input,
+.form-field select,
+.form-field textarea,
+.live-preview,
+.connection-visual,
+.method-note,
+.analytics-notice,
+.free-chip {
+  background-color: rgba(16, 16, 20, 0.38) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.metric-card, .panel { border-color: rgba(132, 123, 148, 0.32); }
+.live-preview, .connection-visual { background-color: rgba(10, 10, 14, 0.32) !important; }
+.sidebar, .topbar {
+  background-color: rgba(11, 11, 14, 0.76) !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* Reference cursor silhouette scaled proportionally to browser-safe 64x62px */
+:root {
+  --streamline-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='62' viewBox='0 0 285 276'%3E%3Cg fill='%239147FF'%3E%3Cpath d='M54 19L30 43L30 45L55 71L30 96L30 98L55 123L82 97L241 256L267 230L108 71L134 44L109 19L107 19L82 44L56 19Z'/%3E%3Cpath d='M55 178L30 203L55 229L80 205L80 203Z'/%3E%3Cpath d='M56 125L52 127L30 150L55 176L80 151L80 149Z'/%3E%3Cpath d='M214 19L189 44L215 69L240 44Z'/%3E%3Cpath d='M161 19L136 44L162 69L187 44Z'/%3E%3C/g%3E%3C/svg%3E") 7 4;
+}
+html, body, *, *::before, *::after { cursor: var(--streamline-cursor), auto !important; }
+@media (pointer: coarse) {
+  html, body, *, *::before, *::after { cursor: auto !important; }
+}
