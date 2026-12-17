@@ -102,3 +102,12 @@ h2 { color: #f3f1f6; letter-spacing: -.25px; }
   h1 { font-size: clamp(30px, 9vw, 39px); letter-spacing: -1px; }
   .panel { padding: 16px; }
 }
+
+
+/* Match section titles to the primary Doto display typeface */
+.panel-header h2 {
+  font-family: 'Doto', 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.35px;
+  line-height: 1.35;
+}
