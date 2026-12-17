@@ -751,8 +751,8 @@ html, body, *, *::before, *::after {
 
 /* Make the STREAMLINE wordmark unmistakably readable without changing its artwork */
 .brand-lockup img {
-  width: 212px;
-  height: 46px;
+  width: 226px;
+  height: 49px;
   object-fit: contain;
   object-position: left center;
 }
