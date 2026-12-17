@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import OBSWebSocket from 'obs-websocket-js';
 import {
   Activity, AudioLines, Bell, Bot, Check, ChevronDown, CircleHelp, Clapperboard,
@@ -129,6 +129,7 @@ export default function App() {
   const navLabel = useMemo(() => navItems.find(n => n.id === page)?.label ?? 'Settings', [page]);
 
   return <div className="app-shell">
+    <DotField />
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><img src="/streamline-wordmark.webp" alt="STREAMLINE" /><span className="brand-version">WORKSPACE / 001</span></div>
       <div className="workspace-switch"><div className="workspace-icon"><Radio size={16}/></div><div><strong>Personal studio</strong><small>CREATOR WORKSPACE</small></div><ChevronDown size={14}/></div>
@@ -200,3 +201,106 @@ function EmptyState({ icon: Icon, title, text, onClick }: { icon: typeof Activit
   return <div className="empty-state"><div className="empty-icon"><Icon size={23}/></div><strong>{title}</strong><p>{text}</p>{onClick && <button className="text-button" onClick={onClick}>SET UP CONNECTION <ExternalLink size={12}/></button>}</div>;
 }
 function FooterNote() { return <footer className="page-footer"><span>STREAMLINE / CREATOR OPERATIONS</span><span>BUILT FOR THE WORK BEHIND THE STREAM <i>•</i> V0.1.0</span></footer>; }
+
+
+function DotField() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d', { alpha: true });
+    if (!canvas || !context) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const spacing = 26;
+    const influenceRadius = 150;
+    const pointer = { x: -1000, y: -1000, targetX: -1000, targetY: -1000 };
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let dpr = 1;
+
+    const draw = () => {
+      context.clearRect(0, 0, width, height);
+      const columns = Math.ceil(width / spacing) + 1;
+      const rows = Math.ceil(height / spacing) + 1;
+
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const baseX = column * spacing + 12;
+          const baseY = row * spacing + 12;
+          const dx = baseX - pointer.x;
+          const dy = baseY - pointer.y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          const influence = reducedMotion ? 0 : Math.max(0, 1 - distance / influenceRadius);
+          const force = influence * influence * 5;
+          const angle = Math.atan2(dy, dx);
+          const x = baseX + Math.cos(angle) * force;
+          const y = baseY + Math.sin(angle) * force;
+          const radius = 0.85 + influence * 0.45;
+          const opacity = 0.13 + influence * 0.24;
+
+          context.beginPath();
+          context.arc(x, y, radius, 0, Math.PI * 2);
+          context.fillStyle = `rgba(190, 169, 222, ${opacity})`;
+          context.fill();
+        }
+      }
+    };
+
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    };
+
+    const animate = () => {
+      const dx = pointer.targetX - pointer.x;
+      const dy = pointer.targetY - pointer.y;
+      pointer.x += dx * 0.18;
+      pointer.y += dy * 0.18;
+      draw();
+
+      if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
+        frame = window.requestAnimationFrame(animate);
+      } else {
+        pointer.x = pointer.targetX;
+        pointer.y = pointer.targetY;
+        draw();
+        frame = 0;
+      }
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      pointer.targetX = event.clientX;
+      pointer.targetY = event.clientY;
+      if (!frame) frame = window.requestAnimationFrame(animate);
+    };
+
+    const onPointerLeave = () => {
+      pointer.targetX = -1000;
+      pointer.targetY = -1000;
+      if (!frame) frame = window.requestAnimationFrame(animate);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', onPointerLeave);
+
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerleave', onPointerLeave);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="dot-field" aria-hidden="true" />;
+}
