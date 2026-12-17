@@ -137,7 +137,7 @@ export default function App() {
       <nav>{navItems.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} onClick={() => { setPage(item.id); setSidebarOpen(false); }}><Icon size={17}/><span>{item.label}</span><small>{item.index}</small></button>; })}</nav>
       <div className="nav-caption system-caption">SYSTEM</div>
       <button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => { setPage('settings'); setSidebarOpen(false); }}><Settings size={17}/><span>Settings & integrations</span></button>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={16}/></div><div><strong>Need a hand?</strong><small>Connection guides & setup</small></div><ExternalLink size={13}/></div><div className="profile-row"><div className="avatar">S</div><div><strong>Streamer workspace</strong><small>LOCAL PROFILE</small></div><button className="icon-button" title="Settings" onClick={() => setPage('settings')}><Settings size={16}/></button></div></div>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={16}/></div><div><strong>Need a hand?</strong><small>Connection guides & setup</small></div><ExternalLink size={13}/></div><CatBuddy /><div className="profile-row"><div className="avatar">S</div><div><strong>Streamer workspace</strong><small>LOCAL PROFILE</small></div><button className="icon-button" title="Settings" onClick={() => setPage('settings')}><Settings size={16}/></button></div></div>
     </aside>
 
     <main className="main-content">
@@ -303,4 +303,49 @@ function DotField() {
   }, []);
 
   return <canvas ref={canvasRef} className="dot-field" aria-hidden="true" />;
+}
+
+
+function CatBuddy() {
+  const messages = [
+    "One more match. Then water. Probably.",
+    "You bring the skill. I bring the paws.",
+    "Chat is waiting. Go be legendary.",
+    "Bad round? Reset. Even I land on my feet.",
+    "Hydrate, hydrate, hydrate. Meow."
+  ];
+  const [mood, setMood] = useState(0);
+  const [poked, setPoked] = useState(false);
+
+  useEffect(() => {
+    if (!poked) return;
+    const timer = window.setTimeout(() => setPoked(false), 850);
+    return () => window.clearTimeout(timer);
+  }, [poked, mood]);
+
+  function pokeCat() {
+    setMood(value => (value + 1) % messages.length);
+    setPoked(true);
+  }
+
+  return <div className={`cat-buddy ${poked ? 'is-poked' : ''}`}>
+    <div className="cat-message" aria-live="polite">{messages[mood]}</div>
+    <button className="cat-poke" type="button" onClick={pokeCat} aria-label="Poke the motivational cat" title="Give the cat a poke">
+      <svg className="cat-art" viewBox="0 0 100 82" role="img" aria-hidden="true">
+        <path className="cat-tail" d="M75 65 C93 67 95 49 85 44" />
+        <path className="cat-body" d="M20 66 C19 50 29 42 48 42 C67 42 78 51 78 67 L78 75 L20 75Z"/>
+        <path className="cat-ear" d="M26 36 L23 10 L43 24Z"/>
+        <path className="cat-ear" d="M54 24 L75 9 L72 39Z"/>
+        <path className="cat-head" d="M22 42 C19 25 29 15 49 15 C68 15 78 27 75 44 C72 58 61 63 49 63 C35 63 25 55 22 42Z"/>
+        <path className="cat-ear-inner" d="M29 30 L28 17 L39 27Z M61 27 L70 17 L68 32Z"/>
+        <ellipse className="cat-eye" cx="39" cy="39" rx="2.5" ry="3.5"/>
+        <ellipse className="cat-eye" cx="59" cy="39" rx="2.5" ry="3.5"/>
+        <path className="cat-nose" d="M46 46 Q49 43 52 46 L49 49Z"/>
+        <path className="cat-mouth" d="M49 49 Q45 54 41 50 M49 49 Q53 54 57 50"/>
+        <path className="cat-paw" d="M60 63 Q72 53 78 60 Q82 66 75 70 L63 72Z"/>
+        <path className="cat-whisker" d="M31 47 L19 44 M32 51 L20 53 M67 47 L79 44 M66 51 L78 53"/>
+      </svg>
+      <span className="cat-hint">POKE FOR A BOOST</span>
+    </button>
+  </div>;
 }
