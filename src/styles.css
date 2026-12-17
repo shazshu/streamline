@@ -509,3 +509,139 @@ html, body, *, *::before, *::after {
 .pixel-cat-eye { fill: #fff !important; }
 .pixel-cat-nose { fill: #e2cfff !important; }
 .pixel-cat-mouth { stroke: #f0e4ff !important; }
+
+
+/* Cat patrol: move gently within its own sidebar track, without crossing into UI */
+.cat-poke { position: relative; overflow: hidden; }
+.cat-walk {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  width: 52px;
+  height: 52px;
+  display: block;
+  animation: cat-sidebar-walk 7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.cat-walk .cat-art { width: 52px; height: 52px; }
+.cat-buddy.is-poked .cat-walk { animation-play-state: paused; }
+@keyframes cat-sidebar-walk {
+  from { transform: translateX(0); }
+  to { transform: translateX(132px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-walk { animation: none; }
+}
+
+/* Light theme: preserve Twitch purple while remapping surfaces and text for contrast */
+.app-shell[data-theme="light"] {
+  --bg: #f5f4f8;
+  --panel: #ffffff;
+  --panel-2: #f0eef4;
+  --line: #dedbe5;
+  --muted: #686474;
+  --soft: #4d4958;
+  color: #211d2a;
+  background: #f5f4f8 !important;
+}
+.app-shell[data-theme="light"] .dot-field { opacity: .26 !important; }
+.app-shell[data-theme="light"] .sidebar {
+  background: rgba(255,255,255,.94) !important;
+  border-right-color: #e2dfe8 !important;
+}
+.app-shell[data-theme="light"] .brand-lockup img { filter: none; }
+.app-shell[data-theme="light"] .brand-lockup,
+.app-shell[data-theme="light"] .profile-row { border-color: #e3e0e9; }
+.app-shell[data-theme="light"] .brand-version,
+.app-shell[data-theme="light"] .nav-caption,
+.app-shell[data-theme="light"] .workspace-switch small,
+.app-shell[data-theme="light"] .profile-row small,
+.app-shell[data-theme="light"] .help-card small,
+.app-shell[data-theme="light"] .mini-label,
+.app-shell[data-theme="light"] .metric-top > span,
+.app-shell[data-theme="light"] .metric-card > small,
+.app-shell[data-theme="light"] .page-footer,
+.app-shell[data-theme="light"] .field-hint,
+.app-shell[data-theme="light"] .settings-description { color: #777181 !important; }
+.app-shell[data-theme="light"] .workspace-switch,
+.app-shell[data-theme="light"] .help-card,
+.app-shell[data-theme="light"] .metric-card,
+.app-shell[data-theme="light"] .panel,
+.app-shell[data-theme="light"] .setup-guide,
+.app-shell[data-theme="light"] .health-stats > div,
+.app-shell[data-theme="light"] .scene-item,
+.app-shell[data-theme="light"] .method-note,
+.app-shell[data-theme="light"] .analytics-notice,
+.app-shell[data-theme="light"] .free-chip {
+  background: rgba(255,255,255,.88) !important;
+  border-color: #e1dee8 !important;
+  color: #262231 !important;
+}
+.app-shell[data-theme="light"] .topbar {
+  background: rgba(255,255,255,.88) !important;
+  border-bottom-color: #e1dee8 !important;
+}
+.app-shell[data-theme="light"] .breadcrumb,
+.app-shell[data-theme="light"] .nav-item,
+.app-shell[data-theme="light"] .panel-header h2,
+.app-shell[data-theme="light"] .metric-card > strong,
+.app-shell[data-theme="light"] .workspace-switch strong,
+.app-shell[data-theme="light"] .profile-row strong,
+.app-shell[data-theme="light"] .help-card strong,
+.app-shell[data-theme="light"] .tool-row strong,
+.app-shell[data-theme="light"] .check-item,
+.app-shell[data-theme="light"] .scene-name,
+.app-shell[data-theme="light"] .settings-panel,
+.app-shell[data-theme="light"] .settings-detail,
+.app-shell[data-theme="light"] .page-heading h1,
+.app-shell[data-theme="light"] .page-heading p { color: #252130 !important; }
+.app-shell[data-theme="light"] .nav-item:hover { background: #f0edf5 !important; color: #211d2a !important; }
+.app-shell[data-theme="light"] .nav-item.active {
+  background: rgba(145,71,255,.10) !important;
+  border-color: rgba(145,71,255,.28) !important;
+  color: #5424a5 !important;
+}
+.app-shell[data-theme="light"] .top-avatar,
+.app-shell[data-theme="light"] .avatar { background: #eee5fb; color: #642bb3; border-color: #d2b8f6; }
+.app-shell[data-theme="light"] .connection-pill {
+  background: #f2f0f5 !important;
+  border-color: #dcd8e4 !important;
+  color: #575263 !important;
+}
+.app-shell[data-theme="light"] .live-preview,
+.app-shell[data-theme="light"] .connection-visual {
+  background: rgba(248,247,251,.9) !important;
+  border-color: #dedbe5 !important;
+}
+.app-shell[data-theme="light"] .preview-center strong,
+.app-shell[data-theme="light"] .connection-copy strong,
+.app-shell[data-theme="light"] .preview-bottom,
+.app-shell[data-theme="light"] .preview-top,
+.app-shell[data-theme="light"] .connection-footer strong { color: #282434 !important; }
+.app-shell[data-theme="light"] .form-field input,
+.app-shell[data-theme="light"] .form-field select,
+.app-shell[data-theme="light"] .form-field textarea {
+  background: #fff !important;
+  color: #252130 !important;
+  border-color: #dcd8e4 !important;
+}
+.app-shell[data-theme="light"] .button-secondary,
+.app-shell[data-theme="light"] .button-ghost,
+.app-shell[data-theme="light"] .toggle-button {
+  background: #fff !important;
+  color: #373243 !important;
+  border-color: #dcd8e4 !important;
+}
+.app-shell[data-theme="light"] .icon-button { color: #625c6e; }
+.app-shell[data-theme="light"] .icon-button:hover { background: #f0edf5; border-color: #ddd7e8; color: #30283c; }
+.app-shell[data-theme="light"] .cat-buddy { background: rgba(247,243,253,.9); border-color: #e1d5f2; }
+.app-shell[data-theme="light"] .cat-message { background: #fff !important; color: #30243e !important; }
+.app-shell[data-theme="light"] .modal-backdrop { background: rgba(28,22,38,.38); }
+.app-shell[data-theme="light"] .connect-modal,
+.app-shell[data-theme="light"] .toast { background: #fff !important; color: #262231 !important; border-color: #dedbe5 !important; }
+.app-shell[data-theme="light"] .settings-divider { border-color: #e2dfe8; }
+.app-shell[data-theme="light"] .tag-cloud span { background: #f1ebfa; color: #5424a5; border-color: #dfd0f3; }
+.theme-toggle { color: var(--purple-soft, #bd9bff); transition: color .2s ease, background .2s ease; }
+.app-shell, .app-shell .sidebar, .app-shell .topbar, .app-shell .panel, .app-shell .metric-card {
+  transition: background-color .22s ease, color .22s ease, border-color .22s ease;
+}
