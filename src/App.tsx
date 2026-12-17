@@ -340,6 +340,8 @@ function CatBuddy() {
       <span className="cat-walk"><svg className="cat-art" viewBox="0 0 64 64" role="img" aria-hidden="true" shapeRendering="crispEdges">
         <path className="pixel-cat-tail" d="M43 43h8v-6h6v-8h-6v5h-5v5h-3z"/>
         <path className="pixel-cat-body" d="M16 29h32v25h-5v5h-7v-5H26v5h-7v-5h-3z"/>
+        <rect className="pixel-cat-leg pixel-cat-leg-a" x="19" y="49" width="8" height="11"/>
+        <rect className="pixel-cat-leg pixel-cat-leg-b" x="37" y="49" width="8" height="11"/>
         <rect className="pixel-cat-leg pixel-cat-leg-a" x="21" y="50" width="8" height="10"/>
         <rect className="pixel-cat-leg pixel-cat-leg-b" x="38" y="50" width="8" height="10"/>
         <path className="pixel-cat-head" d="M14 17h6V9h8v5h12V9h8v8h5v23H14z"/>
