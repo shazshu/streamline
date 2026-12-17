@@ -237,8 +237,8 @@ function DotField() {
           const angle = Math.atan2(dy, dx);
           const x = baseX + Math.cos(angle) * force;
           const y = baseY + Math.sin(angle) * force;
-          const radius = 0.85 + influence * 0.45;
-          const opacity = 0.13 + influence * 0.24;
+          const radius = 1.05 + influence * 0.45;
+          const opacity = 0.22 + influence * 0.34;
 
           context.beginPath();
           context.arc(x, y, radius, 0, Math.PI * 2);
