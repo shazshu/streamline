@@ -720,3 +720,45 @@ html, body, *, *::before, *::after {
 .app-shell[data-theme="light"] .twitch-logo svg {
   color: #9147ff !important;
 }
+
+
+/* Light-mode icon tiles: correct the dark surfaces inherited from base component rules.
+   Keep SVG geometry untouched; Lucide paths use currentColor from their SVG root. */
+.app-shell[data-theme="light"] .workspace-icon,
+.app-shell[data-theme="light"] .tool-icon,
+.app-shell[data-theme="light"] .metric-icon,
+.app-shell[data-theme="light"] .integration-logo,
+.app-shell[data-theme="light"] .help-icon,
+.app-shell[data-theme="light"] .method-icon,
+.app-shell[data-theme="light"] .empty-icon,
+.app-shell[data-theme="light"] .preview-symbol,
+.app-shell[data-theme="light"] .orbit-core,
+.app-shell[data-theme="light"] .twitch-logo {
+  background: #f1eafb !important;
+  border-color: #ddccef !important;
+  color: #70439a !important;
+  box-shadow: none !important;
+}
+.app-shell[data-theme="light"] .metric-icon svg,
+.app-shell[data-theme="light"] .tool-icon svg,
+.app-shell[data-theme="light"] .workspace-icon svg,
+.app-shell[data-theme="light"] .integration-logo svg,
+.app-shell[data-theme="light"] .help-icon svg,
+.app-shell[data-theme="light"] .method-icon svg,
+.app-shell[data-theme="light"] .empty-icon svg,
+.app-shell[data-theme="light"] .preview-symbol svg,
+.app-shell[data-theme="light"] .orbit-core svg,
+.app-shell[data-theme="light"] .twitch-logo svg {
+  color: #70439a !important;
+  stroke: currentColor;
+}
+.app-shell[data-theme="light"] .button.button-primary svg {
+  color: #ffffff !important;
+  stroke: currentColor;
+}
+.app-shell[data-theme="light"] .button.button-secondary svg,
+.app-shell[data-theme="light"] .button.button-ghost svg,
+.app-shell[data-theme="light"] .icon-button svg {
+  color: #70439a !important;
+  stroke: currentColor;
+}
