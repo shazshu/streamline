@@ -784,3 +784,44 @@ html, body, *, *::before, *::after {
   color: #9147ff !important;
   stroke: #9147ff !important;
 }
+
+
+/* Theme-safe icon contrast across all screens and controls */
+.app-shell[data-theme="light"] svg:not(.cat-art) {
+  color: #62358f !important;
+  stroke: currentColor !important;
+}
+.app-shell[data-theme="light"] svg:not(.cat-art) path,
+.app-shell[data-theme="light"] svg:not(.cat-art) line,
+.app-shell[data-theme="light"] svg:not(.cat-art) polyline,
+.app-shell[data-theme="light"] svg:not(.cat-art) polygon,
+.app-shell[data-theme="light"] svg:not(.cat-art) circle,
+.app-shell[data-theme="light"] svg:not(.cat-art) rect {
+  stroke: currentColor !important;
+}
+.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+.app-shell[data-theme="light"] .button-primary svg:not(.cat-art) * {
+  stroke: currentColor !important;
+}
+.app-shell[data-theme="light"] .button-secondary svg:not(.cat-art),
+.app-shell[data-theme="light"] .button-ghost svg:not(.cat-art),
+.app-shell[data-theme="light"] .text-button svg:not(.cat-art),
+.app-shell[data-theme="light"] .icon-button svg:not(.cat-art),
+.app-shell[data-theme="light"] .tool-row svg:not(.cat-art),
+.app-shell[data-theme="light"] .checklist-note svg:not(.cat-art),
+.app-shell[data-theme="light"] .privacy-note svg:not(.cat-art),
+.app-shell[data-theme="light"] .security-note svg:not(.cat-art),
+.app-shell[data-theme="light"] .control-warning svg:not(.cat-art),
+.app-shell[data-theme="light"] .analytics-notice svg:not(.cat-art) {
+  color: #62358f !important;
+  stroke: currentColor !important;
+}
+.app-shell[data-theme="light"] .nav-item.active svg:not(.cat-art),
+.app-shell[data-theme="light"] .nav-item:hover svg:not(.cat-art),
+.app-shell[data-theme="light"] .theme-toggle svg:not(.cat-art) {
+  color: #9147ff !important;
+  stroke: currentColor !important;
+}
