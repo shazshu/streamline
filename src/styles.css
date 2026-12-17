@@ -290,3 +290,58 @@ html, body, *, *::before, *::after { cursor: var(--streamline-cursor), auto !imp
 @media (pointer: coarse) {
   html, body, *, *::before, *::after { cursor: auto !important; }
 }
+
+
+/* Fine-tune only surface translucency and cursor scale. Dot rendering/interaction is unchanged. */
+.metric-card,
+.panel,
+.workspace-switch,
+.help-card,
+.setup-guide,
+.health-stats > div,
+.scene-item,
+.form-field input,
+.form-field select,
+.form-field textarea,
+.live-preview,
+.connection-visual,
+.method-note,
+.analytics-notice,
+.free-chip {
+  background-color: rgba(16, 16, 20, 0.70) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.metric-card,
+.panel {
+  border-color: rgba(132, 123, 148, 0.30);
+}
+.live-preview,
+.connection-visual {
+  background-color: rgba(10, 10, 14, 0.64) !important;
+}
+.workspace-switch,
+.help-card,
+.setup-guide,
+.scene-item {
+  background-color: rgba(18, 17, 23, 0.72) !important;
+}
+.sidebar,
+.topbar {
+  background-color: rgba(11, 11, 14, 0.82) !important;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+/* Same reference cursor silhouette and colour, reduced proportionally to 32x31px */
+:root {
+  --streamline-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='31' viewBox='0 0 285 276'%3E%3Cg fill='%239147FF'%3E%3Cpath d='M54 19L30 43L30 45L55 71L30 96L30 98L55 123L82 97L241 256L267 230L108 71L134 44L109 19L107 19L82 44L56 19Z'/%3E%3Cpath d='M55 178L30 203L55 229L80 205L80 203Z'/%3E%3Cpath d='M56 125L52 127L30 150L55 176L80 151L80 149Z'/%3E%3Cpath d='M214 19L189 44L215 69L240 44Z'/%3E%3Cpath d='M161 19L136 44L162 69L187 44Z'/%3E%3C/g%3E%3C/svg%3E") 3 2;
+}
+html, body, *, *::before, *::after {
+  cursor: var(--streamline-cursor), auto !important;
+}
+@media (pointer: coarse) {
+  html, body, *, *::before, *::after {
+    cursor: auto !important;
+  }
+}
