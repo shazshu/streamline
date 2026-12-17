@@ -476,3 +476,36 @@ html, body, *, *::before, *::after {
   .cat-buddy.is-poked .cat-paw { animation: none; }
   .cat-art, .cat-message { transition: none; }
 }
+
+
+/* Cat speech bubble: keep it above the main UI and render crisp, unblurred text */
+.sidebar { z-index: 50 !important; overflow: visible !important; }
+.sidebar-bottom, .cat-buddy {
+  position: relative;
+  z-index: 60;
+  overflow: visible !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.cat-message {
+  z-index: 9999 !important;
+  background: #17121f !important;
+  color: #f3eaff !important;
+  opacity: 0;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+  -webkit-font-smoothing: antialiased;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px rgba(0,0,0,.42);
+}
+.cat-buddy.is-poked .cat-message { opacity: 1; visibility: visible; }
+.pixel-cat-body, .pixel-cat-head { fill: #9147ff !important; stroke: #c09aff !important; }
+.pixel-cat-tail { stroke: #9147ff !important; }
+.pixel-cat-eye { fill: #fff !important; }
+.pixel-cat-nose { fill: #e2cfff !important; }
+.pixel-cat-mouth { stroke: #f0e4ff !important; }
