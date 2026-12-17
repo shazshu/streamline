@@ -309,11 +309,11 @@ function DotField() {
 
 function CatBuddy() {
   const messages = [
-    "One more match. Then water. Probably.",
-    "You bring the skill. I bring the paws.",
-    "Chat is waiting. Go be legendary.",
-    "Bad round? Reset. Even I land on my feet.",
-    "Hydrate. I cannot do that for you."
+    "Your aim called. It wants a second opinion.",
+    "That was almost clean. I'll allow it.",
+    "Go live. Your viewers have postponed enough.",
+    "Missed that shot? The wall was acting suspicious.",
+    "Drink water. You are not a cactus, streamer."
   ];
   const [mood, setMood] = useState(0);
   const [poked, setPoked] = useState(false);
