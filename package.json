@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "dev:api": "wrangler dev --config wrangler.jsonc",
     "deploy:api": "wrangler deploy --config wrangler.jsonc",
-    "types:api": "wrangler types --config wrangler.jsonc"
+    "types:api": "wrangler types --config wrangler.jsonc",
+    "check:api": "tsc --noEmit -p worker/tsconfig.json"
   },
   "dependencies": {
     "obs-websocket-js": "^5.0.6",
