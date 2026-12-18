@@ -9,5 +9,9 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["./index.ts"]
+"include": [
+  "./index.ts",
+  "./auth.ts",
+  "../worker-configuration.d.ts"
+]
 }

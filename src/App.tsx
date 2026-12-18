@@ -1,14 +1,26 @@
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import OBSWebSocket from 'obs-websocket-js';
 import {
   Activity, AudioLines, Bell, Bot, Check, ChevronDown, CircleHelp, Clapperboard,
   Command, Copy, ExternalLink, Gamepad2, Gauge, LayoutDashboard, Link2, Menu,
   MessageSquare, Monitor, Radio, RefreshCw, Settings, ShieldCheck, Sparkles,
-  Square, Sun, Moon, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap
+  Square, Sun, Moon, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap,
+  LogIn, LogOut, UserRound, UserPlus
 } from 'lucide-react';
 
 type Page = 'overview' | 'producer' | 'production' | 'analytics' | 'settings';
 type ObsState = 'disconnected' | 'connecting' | 'connected' | 'error';
+type AuthStatus = 'loading' | 'guest' | 'authenticated';
+type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+  emailVerified: boolean;
+};
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
 
 const navItems: { id: Page; label: string; icon: typeof LayoutDashboard; index: string }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, index: '01' },
@@ -21,6 +33,20 @@ const games = ['PUBG: BATTLEGROUNDS', 'EA SPORTS FC 26', 'FORTNITE', 'AMNESIA: T
 
 export default function App() {
   const [page, setPage] = useState<Page>('overview');
+
+  // Authentication
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authMessage, setAuthMessage] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+
   const [obsState, setObsState] = useState<ObsState>('disconnected');
   const [obs, setObs] = useState<OBSWebSocket | null>(null);
   const [obsPassword, setObsPassword] = useState('');
@@ -42,6 +68,45 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('streamline-theme') as 'dark' | 'light') || 'dark');
 
+  // Restore an existing account session. If none exists, remain a guest.
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const response = await fetch(`${API_URL}/api/auth/get-session`, {
+          method: 'GET',
+          credentials: 'include',
+        });
+
+        if (!response.ok) throw new Error('Session request failed');
+
+        const data = await response.json();
+
+        if (!active) return;
+
+        if (data?.user) {
+          setAuthUser(data.user as AuthUser);
+          setAuthStatus('authenticated');
+        } else {
+          setAuthUser(null);
+          setAuthStatus('guest');
+        }
+      } catch {
+        if (active) {
+          setAuthUser(null);
+          setAuthStatus('guest');
+        }
+      }
+    }
+
+    void restoreSession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     localStorage.setItem('streamline-theme', theme);
   }, [theme]);
@@ -57,6 +122,103 @@ export default function App() {
     const t = window.setTimeout(() => setToast(''), 2600);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  async function handleAuthSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError('');
+    setAuthMessage('');
+    setAuthLoading(true);
+
+    try {
+      const endpoint = authMode === 'signup'
+        ? '/api/auth/sign-up/email'
+        : '/api/auth/sign-in/email';
+
+      const body = authMode === 'signup'
+        ? {
+            name: authName.trim(),
+            email: authEmail.trim(),
+            password: authPassword,
+          }
+        : {
+            email: authEmail.trim(),
+            password: authPassword,
+          };
+
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || data?.error) {
+        throw new Error(
+          data?.message ||
+          data?.error?.message ||
+          (authMode === 'signup' ? 'Could not create your account.' : 'Sign-in failed. Check your details.')
+        );
+      }
+
+      if (authMode === 'signup') {
+        setAuthMessage('Your account has been created. Check the local Worker terminal for the verification link, then open it to verify your email. After verification, sign in here.');
+        setAuthMode('signin');
+        setAuthPassword('');
+        return;
+      }
+
+      const sessionResponse = await fetch(`${API_URL}/api/auth/get-session`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+
+      const sessionData = await sessionResponse.json().catch(() => ({}));
+
+      if (!sessionResponse.ok || !sessionData?.user) {
+        throw new Error('Sign-in was accepted, but the session could not be restored. Please try again.');
+      }
+
+      setAuthUser(sessionData.user as AuthUser);
+      setAuthStatus('authenticated');
+      setShowAuth(false);
+      setShowProfileMenu(false);
+      setAuthPassword('');
+      setToast('Signed in successfully');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Something went wrong. Please try again.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      const response = await fetch(`${API_URL}/api/auth/sign-out`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (!response.ok) throw new Error('Sign-out failed');
+
+      setAuthUser(null);
+      setAuthStatus('guest');
+      setShowProfileMenu(false);
+      setToast('Signed out. You are now using guest access.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not sign out');
+    }
+  }
+
+  function openAuth(mode: 'signin' | 'signup') {
+    setAuthMode(mode);
+    setAuthError('');
+    setAuthMessage('');
+    setAuthPassword('');
+    setShowProfileMenu(false);
+    setShowAuth(true);
+  }
 
   const statusLabel = obsState === 'connected' ? 'OBS CONNECTED' : obsState === 'connecting' ? 'CONNECTING' : obsState === 'error' ? 'CONNECTION ERROR' : 'OBS OFFLINE';
   const statusClass = obsState === 'connected' ? 'online' : obsState === 'connecting' ? 'pending' : 'offline';
@@ -132,9 +294,11 @@ export default function App() {
   }
 
   const navLabel = useMemo(() => navItems.find(n => n.id === page)?.label ?? 'Settings', [page]);
+  const profileInitial = authUser?.name?.charAt(0)?.toUpperCase() || 'S';
 
   return <div className="app-shell" data-theme={theme}>
     <DotField />
+
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><img src="/streamline-wordmark.webp" alt="STREAMLINE" /><span className="brand-version">WORKSPACE / 001</span></div>
       <div className="workspace-switch"><div className="workspace-icon"><Radio size={16}/></div><div><strong>Personal studio</strong><small>CREATOR WORKSPACE</small></div><ChevronDown size={14}/></div>
@@ -142,15 +306,48 @@ export default function App() {
       <nav>{navItems.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} onClick={() => { setPage(item.id); setSidebarOpen(false); }}><Icon size={17}/><span>{item.label}</span><small>{item.index}</small></button>; })}</nav>
       <div className="nav-caption system-caption">SYSTEM</div>
       <button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => { setPage('settings'); setSidebarOpen(false); }}><Settings size={17}/><span>Settings & integrations</span></button>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={16}/></div><div><strong>Need a hand?</strong><small>Connection guides & setup</small></div><ExternalLink size={13}/></div><CatBuddy /><div className="profile-row"><div className="avatar">S</div><div><strong>Streamer workspace</strong><small>LOCAL PROFILE</small></div><button className="icon-button" title="Settings" onClick={() => setPage('settings')}><Settings size={16}/></button></div></div>
+      <div className="sidebar-bottom">
+        <div className="help-card"><div className="help-icon"><CircleHelp size={16}/></div><div><strong>Need a hand?</strong><small>Connection guides & setup</small></div><ExternalLink size={13}/></div>
+        <CatBuddy />
+        <div className="profile-row">
+          <div className="avatar">{authStatus === 'authenticated' ? profileInitial : 'S'}</div>
+          <div><strong>{authStatus === 'authenticated' ? authUser?.name : 'Guest workspace'}</strong><small>{authStatus === 'authenticated' ? 'SIGNED IN' : 'GUEST ACCESS'}</small></div>
+          <button className="icon-button" title="Account" onClick={() => authStatus === 'authenticated' ? setShowProfileMenu(v => !v) : openAuth('signin')}>
+            {authStatus === 'authenticated' ? <UserRound size={16}/> : <LogIn size={16}/>}
+          </button>
+        </div>
+      </div>
     </aside>
 
     <main className="main-content">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button><span className="breadcrumb">WORKSPACE <span>/</span> {navLabel.toUpperCase()}</span></div><div className="topbar-right"><button className="theme-toggle icon-button" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><div className={`connection-pill ${statusClass}`}><span className="status-dot"/>{statusLabel}</div><button className="icon-button notification-button" title="Notifications"><Bell size={17}/><i/></button><div className="top-avatar">S</div></div></header>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button className="mobile-menu icon-button" onClick={() => setSidebarOpen(v => !v)}><Menu size={19}/></button>
+          <span className="breadcrumb">WORKSPACE <span>/</span> {navLabel.toUpperCase()}</span>
+        </div>
+        <div className="topbar-right">
+          <button className="theme-toggle icon-button" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>{theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button>
+          <div className={`connection-pill ${statusClass}`}><span className="status-dot"/>{statusLabel}</div>
+          <button className="icon-button notification-button" title="Notifications"><Bell size={17}/><i/></button>
+          <button className="top-avatar" onClick={() => authStatus === 'authenticated' ? setShowProfileMenu(v => !v) : openAuth('signin')} title={authStatus === 'authenticated' ? 'Account menu' : 'Sign in'}>
+            {authStatus === 'authenticated' ? profileInitial : 'S'}
+          </button>
+        </div>
+      </header>
+
+      {showProfileMenu && authStatus === 'authenticated' && <div className="profile-menu">
+        <div className="profile-menu-heading">
+          <strong>{authUser?.name}</strong>
+          <small>{authUser?.email}</small>
+        </div>
+        <button onClick={() => { setPage('settings'); setShowProfileMenu(false); }}><Settings size={15}/> Account settings</button>
+        <button onClick={() => void handleSignOut()}><LogOut size={15}/> Sign out</button>
+      </div>}
 
       <div className="page-wrap">
         {page === 'overview' && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> STREAMING OPERATIONS / 001</div><h1>Command <em>centre.</em></h1><p>Your production workflow, in one place. Ready when you are.</p></div><button className="button button-primary" onClick={() => setShowConnect(true)}>{obsState === 'connected' ? <><Check size={16}/> OBS connected</> : <><Link2 size={16}/> Connect OBS</>}</button></div>
+          {authStatus !== 'authenticated' && <div className="guest-banner"><div><strong>You're using STREAMLINE as a guest.</strong><p>Your current preferences stay in this browser. Create an account to access your workspace across devices.</p></div><button className="button button-secondary" onClick={() => openAuth('signup')}><UserPlus size={15}/> Create free account</button></div>}
           <section className="metric-grid">
             <Metric label="STREAM STATUS" value={streamActive ? 'LIVE' : 'OFFLINE'} detail={streamActive ? 'Broadcast is active' : 'Waiting for broadcast'} icon={Radio} accent={streamActive ? 'purple' : ''} />
             <Metric label="OUTPUT FPS" value={obsState === 'connected' ? String(streamStats.fps) : '--'} detail="Frames per second" icon={Gauge}/>
@@ -181,9 +378,50 @@ export default function App() {
 
         {page === 'settings' && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> CONFIGURATION / 005</div><h1>System <em>settings.</em></h1><p>Manage local connections and your STREAMLINE workspace.</p></div></div>
-          <div className="settings-layout"><section className="panel settings-panel"><PanelHeader kicker="01 / LOCAL INTEGRATION" title="OBS WebSocket"/><p className="settings-description">Connect to OBS Studio running on this computer. STREAMLINE communicates with OBS locally through its WebSocket server.</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)} placeholder="ws://127.0.0.1:4455"/></div><div className="form-field"><label>SERVER PASSWORD <span className="optional-label">OPTIONAL IF AUTH DISABLED</span></label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="Enter your OBS WebSocket password" autoComplete="new-password"/></div><div className="settings-actions"><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Link2 size={15}/> Connect to OBS</button>{obsState === 'connected' && <button className="button button-secondary" onClick={() => void disconnectOBS()}><Unplug size={15}/> Disconnect</button>}</div>{obsError && <div className="error-message settings-error">{obsError}</div>}<div className="setup-guide"><strong>Before connecting</strong><ol><li>Open OBS Studio on this computer.</li><li>Go to <b>Tools → WebSocket Server Settings</b>.</li><li>Enable the WebSocket server and confirm the port (default 4455).</li><li>Set a password if authentication is enabled, then connect here.</li></ol></div></section><section className="panel settings-panel"><PanelHeader kicker="02 / PLATFORM INTEGRATION" title="Twitch account"/><div className="integration-row"><div className="integration-logo twitch-logo"><Twitch size={20}/></div><div className="integration-copy"><strong>Twitch</strong><small>Channel details, chat and audience metrics</small></div><span className="coming-soon">NOT CONNECTED</span></div><p className="settings-description">Twitch OAuth is planned for the next integration pass. We will use Twitch's official authorization flow and request only the permissions required for the features you enable.</p><button className="button button-secondary" disabled><Twitch size={15}/> Twitch connection coming next</button><div className="security-note"><ShieldCheck size={16}/><span>Never paste your Twitch client secret or access token into this interface. Authentication will be handled through a secure OAuth flow.</span></div></section><section className="panel settings-panel"><PanelHeader kicker="03 / WORKSPACE" title="Product configuration"/><div className="integration-row"><div className="integration-logo"><Zap size={19}/></div><div className="integration-copy"><strong>STREAMLINE local profile</strong><small>Preferences stored in this browser</small></div><span className="connected-label"><Check size={12}/> ACTIVE</span></div><div className="settings-divider"/><div className="settings-detail"><span>PRODUCT VERSION</span><strong>0.1.0 / FOUNDATION</strong></div><div className="settings-detail"><span>GENERATION ENGINE</span><strong>LOCAL / RULE-BASED</strong></div><div className="settings-detail"><span>DATA MODE</span><strong>LIVE CONNECTIONS ONLY</strong></div></section></div><FooterNote/></>}
+          <div className="settings-layout">
+            <section className="panel settings-panel">
+              <PanelHeader kicker="01 / ACCOUNT" title="Your account"/>
+              {authStatus === 'authenticated' ? <>
+                <div className="integration-row"><div className="integration-logo"><UserRound size={19}/></div><div className="integration-copy"><strong>{authUser?.name}</strong><small>{authUser?.email}</small></div><span className="connected-label"><Check size={12}/> SIGNED IN</span></div>
+                <p className="settings-description">Your account is connected. Cross-device workspace syncing and saved stream history will be enabled as the cloud data features are implemented.</p>
+                <button className="button button-secondary" onClick={() => void handleSignOut()}><LogOut size={15}/> Sign out</button>
+              </> : <>
+                <div className="integration-row"><div className="integration-logo"><UserRound size={19}/></div><div className="integration-copy"><strong>Guest access</strong><small>No account currently signed in</small></div><span className="coming-soon">GUEST</span></div>
+                <p className="settings-description">You can use STREAMLINE without an account. Create one to prepare for cross-device access and persistent workspace data.</p>
+                <div className="settings-actions"><button className="button button-primary" onClick={() => openAuth('signup')}><UserPlus size={15}/> Create account</button><button className="button button-secondary" onClick={() => openAuth('signin')}><LogIn size={15}/> Sign in</button></div>
+              </>}
+            </section>
+            <section className="panel settings-panel"><PanelHeader kicker="02 / LOCAL INTEGRATION" title="OBS WebSocket"/><p className="settings-description">Connect to OBS Studio running on this computer. STREAMLINE communicates with OBS locally through its WebSocket server.</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)} placeholder="ws://127.0.0.1:4455"/></div><div className="form-field"><label>SERVER PASSWORD <span className="optional-label">OPTIONAL IF AUTH DISABLED</span></label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="Enter your OBS WebSocket password" autoComplete="new-password"/></div><div className="settings-actions"><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Link2 size={15}/> Connect to OBS</button>{obsState === 'connected' && <button className="button button-secondary" onClick={() => void disconnectOBS()}><Unplug size={15}/> Disconnect</button>}</div>{obsError && <div className="error-message settings-error">{obsError}</div>}<div className="setup-guide"><strong>Before connecting</strong><ol><li>Open OBS Studio on this computer.</li><li>Go to <b>Tools → WebSocket Server Settings</b>.</li><li>Enable the WebSocket server and confirm the port (default 4455).</li><li>Set a password if authentication is enabled, then connect here.</li></ol></div></section>
+            <section className="panel settings-panel"><PanelHeader kicker="03 / PLATFORM INTEGRATION" title="Twitch account"/><div className="integration-row"><div className="integration-logo twitch-logo"><Twitch size={20}/></div><div className="integration-copy"><strong>Twitch</strong><small>Channel details, chat and audience metrics</small></div><span className="coming-soon">NOT CONNECTED</span></div><p className="settings-description">Twitch OAuth is planned for the next integration pass. We will use Twitch's official authorization flow and request only the permissions required for the features you enable.</p><button className="button button-secondary" disabled><Twitch size={15}/> Twitch connection coming next</button><div className="security-note"><ShieldCheck size={16}/><span>Never paste your Twitch client secret or access token into this interface. Authentication will be handled through a secure OAuth flow.</span></div></section>
+            <section className="panel settings-panel"><PanelHeader kicker="04 / WORKSPACE" title="Product configuration"/><div className="integration-row"><div className="integration-logo"><Zap size={19}/></div><div className="integration-copy"><strong>STREAMLINE {authStatus === 'authenticated' ? 'account' : 'guest'} profile</strong><small>{authStatus === 'authenticated' ? 'Authenticated account' : 'Preferences stored in this browser'}</small></div><span className="connected-label"><Check size={12}/> ACTIVE</span></div><div className="settings-divider"/><div className="settings-detail"><span>PRODUCT VERSION</span><strong>0.1.0 / FOUNDATION</strong></div><div className="settings-detail"><span>GENERATION ENGINE</span><strong>LOCAL / RULE-BASED</strong></div><div className="settings-detail"><span>DATA MODE</span><strong>{authStatus === 'authenticated' ? 'ACCOUNT SESSION / CLOUD SYNC PENDING' : 'GUEST / LOCAL BROWSER'}</strong></div></section>
+          </div><FooterNote/>
+        </>}
       </div>
     </main>
+
+    {showAuth && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !authLoading) setShowAuth(false); }}>
+      <div className="connect-modal auth-modal">
+        <div className="modal-heading">
+          <div><span className="eyebrow">STREAMLINE ACCOUNT</span><h2>{authMode === 'signup' ? <>Create your <em>account.</em></> : <>Welcome <em>back.</em></>}</h2></div>
+          <button className="icon-button" onClick={() => setShowAuth(false)} disabled={authLoading}><X size={18}/></button>
+        </div>
+        <p>{authMode === 'signup' ? 'Create an account to prepare your workspace for access across devices.' : 'Sign in to access your STREAMLINE account.'}</p>
+        <form onSubmit={handleAuthSubmit}>
+          {authMode === 'signup' && <div className="form-field"><label>YOUR NAME</label><input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={2}/></div>}
+          <div className="form-field"><label>EMAIL ADDRESS</label><input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></div>
+          <div className="form-field"><label>PASSWORD</label><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} required minLength={8}/></div>
+          {authError && <div className="error-message">{authError}</div>}
+          {authMessage && <div className="auth-message">{authMessage}</div>}
+          <button className="button button-primary auth-submit" type="submit" disabled={authLoading}>
+            {authLoading ? 'PLEASE WAIT...' : authMode === 'signup' ? <><UserPlus size={15}/> Create account</> : <><LogIn size={15}/> Sign in</>}
+          </button>
+        </form>
+        <div className="auth-switch">
+          {authMode === 'signup' ? <>Already have an account? <button onClick={() => { setAuthMode('signin'); setAuthError(''); setAuthMessage(''); }}>Sign in</button></> : <>New to STREAMLINE? <button onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage(''); }}>Create an account</button></>}
+        </div>
+        <div className="modal-footnote"><ShieldCheck size={13}/> You can continue using STREAMLINE as a guest without signing in.</div>
+      </div>
+    </div>}
 
     {showConnect && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowConnect(false); }}><div className="connect-modal"><div className="modal-heading"><div><span className="eyebrow">LOCAL INTEGRATION / OBS</span><h2>Connect your <em>studio.</em></h2></div><button className="icon-button" onClick={() => setShowConnect(false)}><X size={18}/></button></div><p>Connect STREAMLINE to OBS Studio running on this computer.</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)}/></div><div className="form-field"><label>PASSWORD</label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="OBS WebSocket password"/></div>{obsError && <div className="error-message">{obsError}</div>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setShowConnect(false)}>Cancel</button><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Wifi size={15}/> Connect</button></div><div className="modal-footnote"><ShieldCheck size={13}/> Your OBS password is used for this local connection and is not uploaded to a server.</div></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}
@@ -207,7 +445,6 @@ function EmptyState({ icon: Icon, title, text, onClick }: { icon: typeof Activit
 }
 function FooterNote() { return <footer className="page-footer"><span>STREAMLINE / CREATOR OPERATIONS</span><span>BUILT FOR THE WORK BEHIND THE STREAM <i>•</i> V0.1.0</span></footer>; }
 
-
 function DotField() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -230,8 +467,8 @@ function DotField() {
       const columns = Math.ceil(width / spacing) + 1;
       const rows = Math.ceil(height / spacing) + 1;
 
-      for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
           const baseX = column * spacing + 12;
           const baseY = row * spacing + 12;
           const dx = baseX - pointer.x;
@@ -242,11 +479,10 @@ function DotField() {
           const angle = Math.atan2(dy, dx);
           const x = baseX + Math.cos(angle) * force;
           const y = baseY + Math.sin(angle) * force;
-          const radius = 1.05;
           const opacity = 0.30 + influence * 0.38;
 
           context.beginPath();
-          context.arc(x, y, radius, 0, Math.PI * 2);
+          context.arc(x, y, 1.05, 0, Math.PI * 2);
           context.fillStyle = `rgba(190, 169, 222, ${opacity})`;
           context.fill();
         }
@@ -309,8 +545,6 @@ function DotField() {
 
   return <canvas ref={canvasRef} className="dot-field" aria-hidden="true" />;
 }
-
-
 
 function CatBuddy() {
   const messages = [
