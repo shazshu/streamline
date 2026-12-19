@@ -1,0 +1,23 @@
+
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "streamline-api",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "vars": {
+  "ALLOWED_ORIGINS": "http://localhost:5173,https://streamline-9lo.pages.dev,https://backend-foundation.streamline-9lo.pages.dev,https://203d50a5.streamline-9lo.pages.dev,https://5882868f.streamline-9lo.pages.dev,https://1208d5aa.streamline-9lo.pages.dev",
+  "TWITCH_REDIRECT_URI": "https://streamline-api.shahzilakhtar777.workers.dev/api/v1/integrations/twitch/callback"
+},
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "streamline-db",
+      "database_id": "2b3b5dcf-00e6-4c8c-a68b-72397eb2bd58",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
