@@ -109,6 +109,8 @@ export default function App() {
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState('');
+  const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState('');
 
   // Twitch integration
   const [twitchStatus, setTwitchStatus] = useState<TwitchStatus>('loading');
@@ -171,26 +173,35 @@ export default function App() {
     }
   }
 
-  async function createWorkspaceFromPrompt() {
-    const name = window.prompt('Name your new workspace');
-    if (!name?.trim()) return;
+  async function createWorkspace() {
+    const name = workspaceName.trim();
+    if (!name || workspaceBusy) return;
+
     setWorkspaceBusy(true);
     setWorkspaceError('');
     try {
       const response = await fetch(`${API_URL}/api/v1/workspaces`, {
-        method: 'POST', credentials: 'include',
+        method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({ name }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result?.error?.message || result?.message || 'Could not create workspace.');
+      if (!response.ok) {
+        throw new Error(result?.error?.message || result?.message || 'Could not create workspace.');
+      }
+
       const created = result?.data?.workspace as Workspace | undefined;
       await loadWorkspaces(created?.id);
       setWorkspaceMenuOpen(false);
+      setShowCreateWorkspace(false);
+      setWorkspaceName('');
       setToast('Workspace created.');
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : 'Could not create workspace.');
-    } finally { setWorkspaceBusy(false); }
+    } finally {
+      setWorkspaceBusy(false);
+    }
   }
 
   function selectWorkspace(workspace: Workspace) {
@@ -840,7 +851,37 @@ export default function App() {
   const profileInitial = authUser?.name?.charAt(0)?.toUpperCase() || 'S';
 
   return <div className="app-shell" data-theme={theme}>
-    <style>{`.workspace-selector-wrap{position:relative;margin:14px 14px 22px}.workspace-switch{width:100%;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer}.workspace-switch>div:nth-child(2){flex:1;min-width:0}.workspace-switch strong,.workspace-menu-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-shell[data-theme="dark"] .workspace-switch strong,.app-shell[data-theme="dark"] .workspace-menu-item strong{color:#f4f0ff}.workspace-menu{position:absolute;z-index:50;top:calc(100% + 8px);left:0;right:0;padding:7px;border:1px solid rgba(160,150,190,.2);border-radius:12px;background:var(--panel,#17151f);box-shadow:0 16px 40px rgba(0,0,0,.35)}.workspace-menu-item,.workspace-create-button{width:100%;display:flex;align-items:center;gap:9px;padding:10px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;cursor:pointer}.workspace-menu-item>span:nth-child(2){flex:1;min-width:0}.workspace-menu-item small{display:block;opacity:.55;font-size:9px;letter-spacing:.08em}.workspace-menu-item:hover,.workspace-menu-item.selected,.workspace-create-button:hover{background:rgba(145,80,255,.12)}.workspace-menu-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:rgba(145,80,255,.12)}.workspace-create-button{border-top:1px solid rgba(160,150,190,.15);border-radius:0;margin-top:5px;padding-top:12px}.workspace-menu-error{padding:8px;color:#ff8585;font-size:11px}`}</style>
+    <style>{`
+      .workspace-selector-wrap{position:relative;margin:14px 14px 22px}
+      .workspace-switch{width:100%;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer}
+      .workspace-switch>div:nth-child(2){flex:1;min-width:0}
+      .workspace-switch strong,.workspace-menu-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .app-shell[data-theme="dark"] .workspace-switch strong,.app-shell[data-theme="dark"] .workspace-menu-item strong{color:#f4f0ff}
+      .workspace-menu{position:absolute;z-index:60;top:calc(100% + 9px);left:0;right:0;padding:7px;border:1px solid rgba(170,150,210,.22);border-radius:13px;background:var(--panel,#17151f);box-shadow:0 18px 48px rgba(0,0,0,.42);transform-origin:top center;animation:workspace-menu-in .14s ease-out}
+      @keyframes workspace-menu-in{from{opacity:0;transform:translateY(-5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+      .workspace-menu-label{padding:8px 10px 7px;color:var(--muted,#888);font-size:9px;font-weight:700;letter-spacing:.14em}
+      .workspace-menu-item,.workspace-create-button{width:100%;display:flex;align-items:center;gap:10px;padding:10px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background .16s ease,color .16s ease}
+      .workspace-menu-item>span:nth-child(2){flex:1;min-width:0}
+      .workspace-menu-item strong{font-size:11px;font-weight:650}
+      .workspace-menu-item small{display:block;margin-top:3px;opacity:.55;font-size:9px;letter-spacing:.09em}
+      .workspace-menu-item:hover,.workspace-menu-item.selected,.workspace-create-button:hover{background:rgba(145,80,255,.12)}
+      .workspace-menu-item.selected{color:#c7a8ff}
+      .workspace-menu-icon{display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;border:1px solid rgba(160,120,230,.18);border-radius:8px;background:rgba(145,80,255,.11);color:#bd91ff}
+      .workspace-menu-check{color:#bd91ff}
+      .workspace-menu-divider{height:1px;margin:7px 3px;background:rgba(160,150,190,.14)}
+      .workspace-create-button{padding:10px;color:#c5a3ff;font-size:11px;font-weight:600}
+      .workspace-create-button:disabled{opacity:.5;cursor:wait}
+      .workspace-menu-error{padding:8px;color:#ff8585;font-size:11px;line-height:1.5}
+      .workspace-modal{width:min(440px,calc(100vw - 32px));padding:25px}
+      .workspace-modal .modal-heading{margin-bottom:9px}
+      .workspace-modal-intro{margin:0 0 22px;color:var(--muted,#999);font-size:12px;line-height:1.65}
+      .workspace-modal .form-field{margin-bottom:18px}
+      .workspace-modal input{width:100%}
+      .workspace-modal-meta{display:flex;justify-content:space-between;gap:12px;margin-top:7px;color:var(--muted,#888);font-size:9px;letter-spacing:.06em}
+      .workspace-modal-error{margin:0 0 14px}
+      .workspace-modal-actions{display:flex;justify-content:flex-end;gap:9px;padding-top:5px}
+      @media(max-width:600px){.workspace-menu{left:0;right:0}.workspace-modal{padding:21px}}
+    `}</style>
     <DotField />
 
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
@@ -855,7 +896,8 @@ export default function App() {
           {workspaces.map(workspace => <button type="button" key={workspace.id} className={`workspace-menu-item ${workspace.id === activeWorkspaceId ? 'selected' : ''}`} onClick={() => selectWorkspace(workspace)}>
             <span className="workspace-menu-icon"><Radio size={14}/></span><span><strong>{workspace.name}</strong><small>{workspace.role.toUpperCase()}</small></span>{workspace.id === activeWorkspaceId && <Check size={15}/>}
           </button>)}
-          <button type="button" className="workspace-create-button" onClick={() => void createWorkspaceFromPrompt()} disabled={workspaceBusy}><UserPlus size={14}/>{workspaceBusy ? 'Creating...' : 'Create workspace'}</button>
+          <div className="workspace-menu-divider"/>
+          <button type="button" className="workspace-create-button" onClick={() => { setWorkspaceError(''); setWorkspaceName(''); setWorkspaceMenuOpen(false); setShowCreateWorkspace(true); }} disabled={workspaceBusy}><UserPlus size={15}/>Create workspace<span style={{marginLeft:'auto',opacity:.55}}>+</span></button>
           {workspaceError && <div className="workspace-menu-error">{workspaceError}</div>}
         </div>}
       </div>
@@ -1284,6 +1326,34 @@ export default function App() {
         </>}
       </div>
     </main>
+
+    {showCreateWorkspace && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !workspaceBusy) { setShowCreateWorkspace(false); setWorkspaceError(''); } }}>
+      <div className="connect-modal workspace-modal" role="dialog" aria-modal="true" aria-labelledby="create-workspace-title">
+        <div className="modal-heading">
+          <div>
+            <span className="eyebrow">WORKSPACE / NEW INSTANCE</span>
+            <h2 id="create-workspace-title">Create a <em>workspace.</em></h2>
+          </div>
+          <button className="icon-button" type="button" aria-label="Close" onClick={() => { if (!workspaceBusy) { setShowCreateWorkspace(false); setWorkspaceError(''); } }} disabled={workspaceBusy}><X size={18}/></button>
+        </div>
+        <p className="workspace-modal-intro">Create a separate space for a channel, team or production setup. Your existing workspace stays unchanged.</p>
+        <form onSubmit={event => { event.preventDefault(); void createWorkspace(); }}>
+          <div className="form-field">
+            <label htmlFor="workspace-name">WORKSPACE NAME</label>
+            <input id="workspace-name" autoFocus value={workspaceName} onChange={event => { setWorkspaceName(event.target.value); if (workspaceError) setWorkspaceError(''); }} placeholder="e.g. Weekend streams" maxLength={48} minLength={2} required />
+            <div className="workspace-modal-meta"><span>2 TO 48 CHARACTERS</span><span>{workspaceName.length}/48</span></div>
+          </div>
+          {workspaceError && <div className="error-message workspace-modal-error" role="alert">{workspaceError}</div>}
+          <div className="workspace-modal-actions">
+            <button className="button button-secondary" type="button" onClick={() => { setShowCreateWorkspace(false); setWorkspaceError(''); }} disabled={workspaceBusy}>Cancel</button>
+            <button className="button button-primary" type="submit" disabled={workspaceBusy || workspaceName.trim().length < 2}>
+              {workspaceBusy ? 'CREATING...' : <><UserPlus size={15}/> Create workspace</>}
+            </button>
+          </div>
+        </form>
+        <div className="modal-footnote"><ShieldCheck size={13}/> You will become the owner of this workspace.</div>
+      </div>
+    </div>}
 
     {showAuth && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !authLoading) setShowAuth(false); }}>
       <div className="connect-modal auth-modal">

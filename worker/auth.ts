@@ -116,11 +116,16 @@ export function createAuthOptions(env: AuthEnv) {
       }),
     },
 
-    advanced: {
-      ipAddress: {
-        ipAddressHeaders: ["cf-connecting-ip"],
-      },
-    },
+advanced: {
+  ipAddress: {
+    ipAddressHeaders: ["cf-connecting-ip"],
+  },
+  defaultCookieAttributes: {
+    sameSite: "none" as const,
+    secure: true,
+    httpOnly: true,
+  },
+},
 
     emailAndPassword: {
       enabled: true,
