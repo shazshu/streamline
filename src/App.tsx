@@ -1,15 +1,15 @@
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import OBSWebSocket from 'obs-websocket-js';
 import {
-  Activity, AudioLines, Bell, Bot, Check, ChevronDown, CircleHelp, Clapperboard,
+  Activity, AudioLines, Bell, Bot, Check, ChevronDown, CircleHelp, Clapperboard, Eye, EyeOff, Lock, Unlock,
   Command, Copy, ExternalLink, Gamepad2, Gauge, LayoutDashboard, Link2, Menu,
   MessageSquare, Monitor, Radio, RefreshCw, Settings, ShieldCheck, Sparkles,
-  Square, Sun, Moon, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap,
+  Square, Sun, Moon, Tags, Twitch, Unplug, Video, WandSparkles, Wifi, X, Zap, Volume2, VolumeX, Repeat2, Save,
   LogIn, LogOut, UserRound, UserPlus
 } from 'lucide-react';
 
-type Page = 'overview' | 'producer' | 'production' | 'analytics' | 'settings';
+type Page = 'overview' | 'producer' | 'production' | 'streamdeck' | 'analytics' | 'settings';
 type ObsState = 'disconnected' | 'connecting' | 'connected' | 'error';
 type AuthStatus = 'loading' | 'guest' | 'authenticated';
 type AuthUser = {
@@ -20,13 +20,71 @@ type AuthUser = {
   emailVerified: boolean;
 };
 
+type TwitchConnection = {
+  id: string;
+  twitchUserId: string;
+  username: string;
+  tokenExpiresAt: string | null;
+  scopes: string[];
+  connectedAt: string;
+  updatedAt: string;
+};
+
+type TwitchStatus = 'loading' | 'connected' | 'disconnected' | 'error';
+
+type Workspace = { id: string; name: string; slug: string; role: string; created_at?: string };
+
+type TwitchLiveData = {
+  connected: boolean;
+  channel: {
+    id: string;
+    login: string;
+    displayName: string;
+    profileImageUrl: string | null;
+  };
+  stream: {
+    live: boolean;
+    id: string | null;
+    title: string | null;
+    gameId: string | null;
+    gameName: string | null;
+    viewerCount: number;
+    startedAt: string | null;
+    language: string | null;
+    thumbnailUrl: string | null;
+    mature: boolean | null;
+  };
+  fetchedAt: string;
+};
+
+type TwitchLiveStatus = 'idle' | 'loading' | 'loaded' | 'error';
+
+type OBSSceneItem = {
+  sceneName: string;
+  sceneItemId: number;
+  sourceName: string;
+  sourceUuid?: string;
+  sourceType?: string;
+  enabled: boolean;
+  locked: boolean;
+};
+
+type OBSAudioSource = {
+  inputName: string;
+  inputKind?: string;
+  muted: boolean;
+  volumeMul: number;
+  volumeDb: number;
+};
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
 
 const navItems: { id: Page; label: string; icon: typeof LayoutDashboard; index: string }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, index: '01' },
   { id: 'producer', label: 'AI producer', icon: WandSparkles, index: '02' },
   { id: 'production', label: 'Production', icon: Clapperboard, index: '03' },
-  { id: 'analytics', label: 'Analytics', icon: Activity, index: '04' },
+  { id: 'streamdeck', label: 'Stream Deck', icon: Command, index: '04' },
+  { id: 'analytics', label: 'Analytics', icon: Activity, index: '05' },
 ];
 
 const games = ['PUBG: BATTLEGROUNDS', 'EA SPORTS FC 26', 'FORTNITE', 'AMNESIA: THE BUNKER', 'OTHER'];
@@ -46,6 +104,21 @@ export default function App() {
   const [authMessage, setAuthMessage] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState('');
+
+  // Twitch integration
+  const [twitchStatus, setTwitchStatus] = useState<TwitchStatus>('loading');
+  const [twitchAccount, setTwitchAccount] = useState<TwitchConnection | null>(null);
+  const [twitchBusy, setTwitchBusy] = useState(false);
+  const [twitchError, setTwitchError] = useState('');
+  const [twitchLiveData, setTwitchLiveData] = useState<TwitchLiveData | null>(null);
+  const [twitchLiveStatus, setTwitchLiveStatus] = useState<TwitchLiveStatus>('idle');
+  const [twitchLiveError, setTwitchLiveError] = useState('');
+  const [twitchLiveRefreshing, setTwitchLiveRefreshing] = useState(false);
 
   const [obsState, setObsState] = useState<ObsState>('disconnected');
   const [obs, setObs] = useState<OBSWebSocket | null>(null);
@@ -54,7 +127,13 @@ export default function App() {
   const [obsError, setObsError] = useState('');
   const [streamActive, setStreamActive] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [replayBufferActive, setReplayBufferActive] = useState(false);
+  const [replayBufferBusy, setReplayBufferBusy] = useState(false);
   const [scenes, setScenes] = useState<string[]>([]);
+  const [sceneItems, setSceneItems] = useState<OBSSceneItem[]>([]);
+  const [sourceActionBusy, setSourceActionBusy] = useState<string | null>(null);
+  const [audioSources, setAudioSources] = useState<OBSAudioSource[]>([]);
+  const [audioActionBusy, setAudioActionBusy] = useState<string | null>(null);
   const [currentScene, setCurrentScene] = useState('');
   const [streamStats, setStreamStats] = useState({ bitrate: 0, fps: 0, dropped: 0, duration: '00:00:00' });
   const [game, setGame] = useState(games[0]);
@@ -65,8 +144,67 @@ export default function App() {
   const [description, setDescription] = useState('');
   const [toast, setToast] = useState('');
   const [showConnect, setShowConnect] = useState(false);
+  const [obsReconnectPrompt, setObsReconnectPrompt] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('streamline-theme') as 'dark' | 'light') || 'dark');
+
+  async function loadWorkspaces(preferredId?: string) {
+    if (authStatus !== 'authenticated' && !authUser) return;
+    setWorkspaceError('');
+    try {
+      const response = await fetch(`${API_URL}/api/v1/workspaces`, { credentials: 'include', cache: 'no-store' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || result?.message || 'Could not load workspaces.');
+      const list = (result?.data?.workspaces ?? []) as Workspace[];
+      setWorkspaces(list);
+      const savedId = preferredId || localStorage.getItem('streamline-active-workspace');
+      const next = list.find(item => item.id === savedId) || list[0];
+      if (next) {
+        setActiveWorkspaceId(next.id);
+        localStorage.setItem('streamline-active-workspace', next.id);
+        void loadTwitchStatus(next.id);
+      } else {
+        setActiveWorkspaceId('');
+      }
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Could not load workspaces.');
+    }
+  }
+
+  async function createWorkspaceFromPrompt() {
+    const name = window.prompt('Name your new workspace');
+    if (!name?.trim()) return;
+    setWorkspaceBusy(true);
+    setWorkspaceError('');
+    try {
+      const response = await fetch(`${API_URL}/api/v1/workspaces`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || result?.message || 'Could not create workspace.');
+      const created = result?.data?.workspace as Workspace | undefined;
+      await loadWorkspaces(created?.id);
+      setWorkspaceMenuOpen(false);
+      setToast('Workspace created.');
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Could not create workspace.');
+    } finally { setWorkspaceBusy(false); }
+  }
+
+  function selectWorkspace(workspace: Workspace) {
+    if (workspace.id === activeWorkspaceId) { setWorkspaceMenuOpen(false); return; }
+    setActiveWorkspaceId(workspace.id);
+    localStorage.setItem('streamline-active-workspace', workspace.id);
+    setWorkspaceMenuOpen(false);
+    setTwitchAccount(null);
+    setTwitchLiveData(null);
+    setTwitchLiveStatus('idle');
+    setTwitchStatus('loading');
+    setTwitchError('');
+    void loadTwitchStatus(workspace.id);
+  }
 
   // Restore an existing account session. If none exists, remain a guest.
   useEffect(() => {
@@ -107,14 +245,64 @@ export default function App() {
     };
   }, []);
 
+  // Load Twitch status only after the Streamline session has been restored.
+  useEffect(() => {
+    if (authStatus === 'authenticated') {
+      void loadWorkspaces();
+      return;
+    }
+
+    setWorkspaces([]);
+    setActiveWorkspaceId('');
+    setTwitchAccount(null);
+    setTwitchError('');
+    setTwitchStatus(authStatus === 'guest' ? 'disconnected' : 'loading');
+  }, [authStatus]);
+
+  // Handle the result returned by the Twitch OAuth callback.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get('twitch');
+
+    if (!result) return;
+
+    const messages: Record<string, string> = {
+      connected: 'Twitch connected successfully.',
+      authorization_denied: 'Twitch authorization was cancelled.',
+      invalid_callback: 'The Twitch authorization callback was invalid.',
+      invalid_or_expired_state: 'Twitch authorization expired. Please try again.',
+      connection_failed: 'Twitch connection failed. Please try again.',
+    };
+
+    setPage('settings');
+    setToast(messages[result] ?? 'Twitch returned an unknown authorization result.');
+
+    url.searchParams.delete('twitch');
+    window.history.replaceState(
+      window.history.state,
+      document.title,
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, []);
+
   useEffect(() => {
     localStorage.setItem('streamline-theme', theme);
   }, [theme]);
 
+  // Restore OBS connection details after a page reload without opening
+  // the OBS modal automatically. OBS is a local integration and must only
+  // open its connection UI when the user explicitly chooses an OBS action.
+  // The password is deliberately never persisted.
   useEffect(() => {
     const savedHost = localStorage.getItem('streamline-obs-host');
+    const shouldReconnect =
+      localStorage.getItem('streamline-obs-reconnect') === 'true';
+
     if (savedHost) setObsHost(savedHost);
-    return () => { if (obs) void obs.disconnect(); };
+
+    // Preserve the reconnect state so the next manually opened OBS dialog
+    // is labelled "Reconnect your studio", but do not interrupt other flows.
+    setObsReconnectPrompt(shouldReconnect);
   }, []);
 
   useEffect(() => {
@@ -211,6 +399,171 @@ export default function App() {
     }
   }
 
+  async function loadTwitchStatus(workspaceId = activeWorkspaceId) {
+    setTwitchStatus('loading');
+    setTwitchError('');
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/v1/integrations/twitch/status`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: workspaceId ? { 'X-Workspace-Id': workspaceId } : {},
+        },
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error?.message ||
+          result?.message ||
+          'Could not retrieve Twitch connection status.',
+        );
+      }
+
+      const account = result?.data?.account ?? null;
+
+      if (result?.data?.connected && account) {
+        setTwitchAccount(account as TwitchConnection);
+        setTwitchStatus('connected');
+      } else {
+        setTwitchAccount(null);
+        setTwitchStatus('disconnected');
+      }
+    } catch (error) {
+      setTwitchAccount(null);
+      setTwitchStatus('error');
+      setTwitchError(
+        error instanceof Error
+          ? error.message
+          : 'Could not retrieve Twitch connection status.',
+      );
+    }
+  }
+
+  async function loadTwitchLive(showLoading = true) {
+    if (authStatus !== 'authenticated' || twitchStatus !== 'connected') {
+      setTwitchLiveData(null);
+      setTwitchLiveStatus('idle');
+      return;
+    }
+
+    if (showLoading) setTwitchLiveStatus('loading');
+    setTwitchLiveError('');
+    setTwitchLiveRefreshing(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/integrations/twitch/live`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json', ...(activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {}) },
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error?.message ||
+          result?.message ||
+          'Could not retrieve live Twitch information.',
+        );
+      }
+
+      if (!result?.data?.channel || !result?.data?.stream) {
+        throw new Error('Twitch returned an incomplete channel response.');
+      }
+
+      setTwitchLiveData(result.data as TwitchLiveData);
+      setTwitchLiveStatus('loaded');
+    } catch (error) {
+      setTwitchLiveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not retrieve live Twitch information.',
+      );
+      setTwitchLiveStatus('error');
+    } finally {
+      setTwitchLiveRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (page !== 'analytics' || authStatus !== 'authenticated' || twitchStatus !== 'connected') {
+      return;
+    }
+
+    void loadTwitchLive();
+    const interval = window.setInterval(() => {
+      void loadTwitchLive(false);
+    }, 60_000);
+
+    return () => window.clearInterval(interval);
+  }, [page, authStatus, twitchStatus]);
+
+  function connectTwitch() {
+    if (authStatus !== 'authenticated') {
+      setToast('Sign in to STREAMLINE before connecting Twitch.');
+      openAuth('signin');
+      return;
+    }
+
+    setTwitchBusy(true);
+    setTwitchError('');
+
+    // OAuth requires a top-level browser redirect, not fetch().
+    window.location.assign(
+      `${API_URL}/api/v1/integrations/twitch/connect?workspaceId=${encodeURIComponent(activeWorkspaceId)}`, 
+    );
+  }
+
+  async function disconnectTwitch() {
+    if (twitchBusy) return;
+
+    const confirmed = window.confirm(
+      'Disconnect your Twitch account from STREAMLINE?',
+    );
+
+    if (!confirmed) return;
+
+    setTwitchBusy(true);
+    setTwitchError('');
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/v1/integrations/twitch/disconnect`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: activeWorkspaceId ? { 'X-Workspace-Id': activeWorkspaceId } : {},
+        },
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error?.message ||
+          result?.message ||
+          'Could not disconnect Twitch.',
+        );
+      }
+
+      setTwitchAccount(null);
+      setTwitchStatus('disconnected');
+      setToast('Twitch disconnected successfully.');
+    } catch (error) {
+      setTwitchError(
+        error instanceof Error
+          ? error.message
+          : 'Could not disconnect Twitch.',
+      );
+    } finally {
+      setTwitchBusy(false);
+    }
+  }
+
   function openAuth(mode: 'signin' | 'signup') {
     setAuthMode(mode);
     setAuthError('');
@@ -223,6 +576,133 @@ export default function App() {
   const statusLabel = obsState === 'connected' ? 'OBS CONNECTED' : obsState === 'connecting' ? 'CONNECTING' : obsState === 'error' ? 'CONNECTION ERROR' : 'OBS OFFLINE';
   const statusClass = obsState === 'connected' ? 'online' : obsState === 'connecting' ? 'pending' : 'offline';
 
+  async function getSceneItems(client: OBSWebSocket, sceneNames: string[]): Promise<OBSSceneItem[]> {
+    const sceneResults = await Promise.all(sceneNames.map(async sceneName => {
+      const data = await client.call('GetSceneItemList', { sceneName });
+      return Promise.all((data.sceneItems as any[]).map(async item => {
+        const [enabledData, lockedData] = await Promise.all([
+          client.call('GetSceneItemEnabled', { sceneName, sceneItemId: item.sceneItemId }),
+          client.call('GetSceneItemLocked', { sceneName, sceneItemId: item.sceneItemId }),
+        ]);
+
+        return {
+          sceneName,
+          sceneItemId: Number(item.sceneItemId),
+          sourceName: String(item.sourceName),
+          sourceUuid: item.sourceUuid ? String(item.sourceUuid) : undefined,
+          sourceType: item.inputKind ? String(item.inputKind) : undefined,
+          enabled: Boolean(enabledData.sceneItemEnabled),
+          locked: Boolean(lockedData.sceneItemLocked),
+        } satisfies OBSSceneItem;
+      }));
+    }));
+
+    return sceneResults.flat();
+  }
+
+  async function getAudioSources(client: OBSWebSocket): Promise<OBSAudioSource[]> {
+    const data = await client.call('GetInputList');
+    const inputs = (data.inputs || []) as any[];
+    const results: (OBSAudioSource | null)[] = await Promise.all(inputs.map(async (input): Promise<OBSAudioSource | null> => {
+      const inputName = String(input.inputName);
+      try {
+        const muteData: any = await client.call('GetInputMute', { inputName });
+        let volumeMul = 1;
+        let volumeDb = 0;
+        try {
+          const volumeData: any = await client.call('GetInputVolume', { inputName });
+          volumeMul = Number.isFinite(Number(volumeData.inputVolumeMul)) ? Number(volumeData.inputVolumeMul) : 1;
+          volumeDb = Number.isFinite(Number(volumeData.inputVolumeDb)) ? Number(volumeData.inputVolumeDb) : 0;
+        } catch {
+          // Keep the source available for mute control if OBS does not return its volume.
+        }
+        return {
+          inputName,
+          ...(input.inputKind ? { inputKind: String(input.inputKind) } : {}),
+          muted: Boolean(muteData.inputMuted),
+          volumeMul,
+          volumeDb,
+        };
+      } catch {
+        // Non-audio inputs do not support GetInputMute and are intentionally omitted.
+        return null;
+      }
+    }));
+    return results.filter((source) => source !== null);
+  }
+
+  async function refreshAudioSources(client: OBSWebSocket = obs as OBSWebSocket) {
+    if (!client) return;
+    const sources = await getAudioSources(client);
+    setAudioSources(sources);
+  }
+
+  async function toggleAudioMute(source: OBSAudioSource) {
+    if (!obs) return;
+    setAudioActionBusy(source.inputName);
+    try {
+      await obs.call('SetInputMute', { inputName: source.inputName, inputMuted: !source.muted });
+      await refreshAudioSources(obs);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : `Could not update ${source.inputName}`);
+    } finally {
+      setAudioActionBusy(null);
+    }
+  }
+
+  async function changeAudioVolume(source: OBSAudioSource, volumeMul: number) {
+    if (!obs) return;
+    const nextVolume = Math.max(0, Math.min(2, volumeMul));
+    setAudioSources(current => current.map(item => item.inputName === source.inputName ? { ...item, volumeMul: nextVolume } : item));
+    try {
+      await obs.call('SetInputVolume', { inputName: source.inputName, inputVolumeMul: nextVolume });
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : `Could not update ${source.inputName} volume`);
+      await refreshAudioSources(obs);
+    }
+  }
+
+  async function refreshSceneItems(client: OBSWebSocket, sceneNames = scenes) {
+    const items = await getSceneItems(client, sceneNames);
+    setSceneItems(items);
+  }
+
+  async function toggleSceneItemVisibility(item: OBSSceneItem) {
+    if (!obs) return;
+    const key = `${item.sceneName}:${item.sceneItemId}`;
+    setSourceActionBusy(key);
+    try {
+      await obs.call('SetSceneItemEnabled', {
+        sceneName: item.sceneName,
+        sceneItemId: item.sceneItemId,
+        sceneItemEnabled: !item.enabled,
+      });
+      await refreshSceneItems(obs);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not update source visibility');
+    } finally {
+      setSourceActionBusy(null);
+    }
+  }
+
+  async function toggleSceneItemLock(item: OBSSceneItem) {
+    if (!obs) return;
+    const key = `${item.sceneName}:${item.sceneItemId}`;
+    setSourceActionBusy(key);
+    try {
+      await obs.call('SetSceneItemLocked', {
+        sceneName: item.sceneName,
+        sceneItemId: item.sceneItemId,
+        sceneItemLocked: !item.locked,
+      });
+      await refreshSceneItems(obs);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not update source lock');
+    } finally {
+      setSourceActionBusy(null);
+    }
+  }
+
   async function connectOBS() {
     setObsState('connecting'); setObsError('');
     const client = new OBSWebSocket();
@@ -231,20 +711,60 @@ export default function App() {
       const [sceneData, streamData, recordData, stats] = await Promise.all([
         client.call('GetSceneList'), client.call('GetStreamStatus'), client.call('GetRecordStatus'), client.call('GetStats')
       ]);
+      let initialReplayBufferActive = false;
+      try {
+        const replayStatus = await client.call('GetReplayBufferStatus');
+        initialReplayBufferActive = Boolean(replayStatus.outputActive);
+      } catch {
+        // Replay Buffer may be unavailable or disabled in this OBS configuration.
+      }
+      const sceneNames = sceneData.scenes.map((s: any) => String(s.sceneName));
+      const initialSceneItems = await getSceneItems(client, sceneNames);
+      const initialAudioSources = await getAudioSources(client);
+
+      localStorage.setItem('streamline-obs-host', obsHost);
+      localStorage.setItem('streamline-obs-reconnect', 'true');
+      setObsPassword('');
+      setObsReconnectPrompt(false);
       setObs(client);
-      setScenes(sceneData.scenes.map((s: any) => String(s.sceneName)));
+      setScenes(sceneNames);
+      setSceneItems(initialSceneItems);
+      setAudioSources(initialAudioSources);
       setCurrentScene(sceneData.currentProgramSceneName);
       setStreamActive(streamData.outputActive);
       setRecording(recordData.outputActive);
+      setReplayBufferActive(initialReplayBufferActive);
       setStreamStats({ bitrate: 0, fps: Math.round(stats.activeFps || 0), dropped: 0, duration: '00:00:00' });
       setObsState('connected'); setShowConnect(false); setToast('OBS connection established');
       client.on('CurrentProgramSceneChanged', (d: any) => setCurrentScene(String(d.sceneName ?? '')));
       client.on('StreamStateChanged', (d: any) => setStreamActive(Boolean(d.outputActive)));
       client.on('RecordStateChanged', (d: any) => setRecording(Boolean(d.outputActive)));
+      client.on('ReplayBufferStateChanged' as any, (d: any) => setReplayBufferActive(Boolean(d.outputActive)));
       client.on('Stats' as any, (d: any) => {
         setStreamStats(s => ({ ...s, fps: Math.round(Number(d.activeFps) || 0), dropped: Number(d.outputSkippedFrames) || 0 }));
       });
-      client.on('ConnectionClosed', () => { setObsState('disconnected'); setObs(null); });
+      client.on('SceneItemEnableStateChanged' as any, () => {
+        void refreshSceneItems(client, sceneNames).catch(() => setToast('Could not refresh source visibility'));
+      });
+      client.on('SceneItemLockStateChanged' as any, () => {
+        void refreshSceneItems(client, sceneNames).catch(() => setToast('Could not refresh source locks'));
+      });
+      client.on('InputMuteStateChanged' as any, (d: any) => {
+        setAudioSources(current => current.map(source => source.inputName === d.inputName ? { ...source, muted: Boolean(d.inputMuted) } : source));
+      });
+      client.on('InputVolumeChanged' as any, (d: any) => {
+        setAudioSources(current => current.map(source => source.inputName === d.inputName ? { ...source, volumeMul: Number(d.inputVolumeMul) || 0, volumeDb: Number(d.inputVolumeDb) || -100 } : source));
+      });
+      client.on('InputNameChanged' as any, () => {
+        void refreshAudioSources(client).catch(() => setToast('Could not refresh audio sources'));
+      });
+      client.on('ConnectionClosed', () => {
+        setObsState('disconnected');
+        setObs(null);
+        setSceneItems([]);
+        setAudioSources([]);
+        setReplayBufferActive(false);
+      });
     } catch (e) {
       setObsState('error'); setObsError(e instanceof Error ? e.message : 'Unable to connect to OBS.');
       setToast('Could not connect to OBS');
@@ -254,8 +774,23 @@ export default function App() {
 
   async function disconnectOBS() {
     if (obs) { try { await obs.disconnect(); } catch { /* no-op */ } }
-    setObs(null); setObsState('disconnected'); setScenes([]); setCurrentScene(''); setStreamActive(false); setRecording(false);
+    localStorage.removeItem('streamline-obs-reconnect');
+    setObsReconnectPrompt(false);
+    setObs(null); setObsState('disconnected'); setScenes([]); setSceneItems([]); setAudioSources([]); setCurrentScene(''); setStreamActive(false); setRecording(false); setReplayBufferActive(false);
     setToast('OBS disconnected');
+  }
+
+  async function saveReplayBuffer() {
+    if (!obs || !replayBufferActive || replayBufferBusy) return;
+    setReplayBufferBusy(true);
+    try {
+      await obs.call('SaveReplayBuffer');
+      setToast('Replay saved to the OBS replay directory');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not save replay buffer');
+    } finally {
+      setReplayBufferBusy(false);
+    }
   }
 
   async function obsAction(action: string, args: Record<string, unknown> = {}) {
@@ -268,7 +803,12 @@ export default function App() {
     if (!obs) { setToast('Connect OBS first'); return; }
     try {
       const data = await obs.call('GetSceneList');
-      setScenes(data.scenes.map((scene: any) => String(scene.sceneName)));
+      const sceneNames = data.scenes.map((scene: any) => String(scene.sceneName));
+      const items = await getSceneItems(obs, sceneNames);
+      const audio = await getAudioSources(obs);
+      setAudioSources(audio);
+      setScenes(sceneNames);
+      setSceneItems(items);
       setCurrentScene(data.currentProgramSceneName);
       setToast('Scene collection refreshed');
     } catch (e) { setToast(e instanceof Error ? e.message : 'Could not refresh scenes'); }
@@ -294,14 +834,31 @@ export default function App() {
   }
 
   const navLabel = useMemo(() => navItems.find(n => n.id === page)?.label ?? 'Settings', [page]);
+  const deckSceneSources = sceneItems.filter(item => item.sceneName === currentScene).slice(0, 5);
+  const deckAudioSources = audioSources.slice(0, Math.max(0, 25 - 4 - Math.min(scenes.length, 5) - deckSceneSources.length * 2));
+  const deckUsedSlots = 4 + Math.min(scenes.length, 5) + deckAudioSources.length + deckSceneSources.length * 2;
   const profileInitial = authUser?.name?.charAt(0)?.toUpperCase() || 'S';
 
   return <div className="app-shell" data-theme={theme}>
+    <style>{`.workspace-selector-wrap{position:relative;margin:14px 14px 22px}.workspace-switch{width:100%;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer}.workspace-switch>div:nth-child(2){flex:1;min-width:0}.workspace-switch strong,.workspace-menu-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.app-shell[data-theme="dark"] .workspace-switch strong,.app-shell[data-theme="dark"] .workspace-menu-item strong{color:#f4f0ff}.workspace-menu{position:absolute;z-index:50;top:calc(100% + 8px);left:0;right:0;padding:7px;border:1px solid rgba(160,150,190,.2);border-radius:12px;background:var(--panel,#17151f);box-shadow:0 16px 40px rgba(0,0,0,.35)}.workspace-menu-item,.workspace-create-button{width:100%;display:flex;align-items:center;gap:9px;padding:10px;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;cursor:pointer}.workspace-menu-item>span:nth-child(2){flex:1;min-width:0}.workspace-menu-item small{display:block;opacity:.55;font-size:9px;letter-spacing:.08em}.workspace-menu-item:hover,.workspace-menu-item.selected,.workspace-create-button:hover{background:rgba(145,80,255,.12)}.workspace-menu-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:rgba(145,80,255,.12)}.workspace-create-button{border-top:1px solid rgba(160,150,190,.15);border-radius:0;margin-top:5px;padding-top:12px}.workspace-menu-error{padding:8px;color:#ff8585;font-size:11px}`}</style>
     <DotField />
 
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><img src="/streamline-wordmark.webp" alt="STREAMLINE" /><span className="brand-version">WORKSPACE / 001</span></div>
-      <div className="workspace-switch"><div className="workspace-icon"><Radio size={16}/></div><div><strong>Personal studio</strong><small>CREATOR WORKSPACE</small></div><ChevronDown size={14}/></div>
+      <div className="workspace-selector-wrap">
+        <button type="button" className="workspace-switch" onClick={() => setWorkspaceMenuOpen(value => !value)} disabled={authStatus !== 'authenticated' || workspaceBusy}>
+          <div className="workspace-icon"><Radio size={16}/></div>
+          <div><strong>{workspaces.find(item => item.id === activeWorkspaceId)?.name || (authStatus === 'authenticated' ? 'Loading workspace' : 'Guest workspace')}</strong><small>{workspaces.find(item => item.id === activeWorkspaceId)?.role?.toUpperCase() || 'WORKSPACE'}</small></div>
+          <ChevronDown size={14}/>
+        </button>
+        {workspaceMenuOpen && <div className="workspace-menu">
+          {workspaces.map(workspace => <button type="button" key={workspace.id} className={`workspace-menu-item ${workspace.id === activeWorkspaceId ? 'selected' : ''}`} onClick={() => selectWorkspace(workspace)}>
+            <span className="workspace-menu-icon"><Radio size={14}/></span><span><strong>{workspace.name}</strong><small>{workspace.role.toUpperCase()}</small></span>{workspace.id === activeWorkspaceId && <Check size={15}/>}
+          </button>)}
+          <button type="button" className="workspace-create-button" onClick={() => void createWorkspaceFromPrompt()} disabled={workspaceBusy}><UserPlus size={14}/>{workspaceBusy ? 'Creating...' : 'Create workspace'}</button>
+          {workspaceError && <div className="workspace-menu-error">{workspaceError}</div>}
+        </div>}
+      </div>
       <div className="nav-caption">WORKSPACE</div>
       <nav>{navItems.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${page === item.id ? 'active' : ''}`} onClick={() => { setPage(item.id); setSidebarOpen(false); }}><Icon size={17}/><span>{item.label}</span><small>{item.index}</small></button>; })}</nav>
       <div className="nav-caption system-caption">SYSTEM</div>
@@ -368,13 +925,199 @@ export default function App() {
 
         {page === 'production' && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> BROADCAST MANAGEMENT / 003</div><h1>Production <em>control.</em></h1><p>Manage your local OBS session without leaving STREAMLINE.</p></div><button className="button button-secondary" onClick={() => setShowConnect(true)}><Link2 size={15}/> {obsState === 'connected' ? 'Connection settings' : 'Connect OBS'}</button></div>
-          <div className="production-layout"><section className="panel"><PanelHeader kicker="01 / SCENE COLLECTION" title="Program scenes" action="REFRESH" onAction={() => void refreshScenes()}/>{obsState === 'connected' ? <div className="scene-list">{scenes.map((scene, i) => <button key={scene} className={`scene-item ${currentScene === scene ? 'selected' : ''}`} onClick={() => void obsAction('SetCurrentProgramScene', { sceneName: scene })}><span className="scene-index">{String(i + 1).padStart(2, '0')}</span><span className="scene-name">{scene}</span>{currentScene === scene ? <span className="scene-live"><span className="status-dot"/> PROGRAM</span> : <span className="scene-select">SET SCENE</span>}</button>)}</div> : <EmptyState icon={Monitor} title="No scenes detected" text="Connect OBS to read your scene collection and switch your program scene." onClick={() => setShowConnect(true)}/>}</section><section className="panel"><PanelHeader kicker="02 / OUTPUT CONTROL" title="Broadcast controls"/><div className="broadcast-actions"><div className="broadcast-action"><div><strong>Stream output</strong><small>{streamActive ? 'Broadcast currently live' : 'Broadcast currently stopped'}</small></div><button className={`toggle-button ${streamActive ? 'on' : ''}`} disabled={obsState !== 'connected'} onClick={() => void obsAction(streamActive ? 'StopStream' : 'StartStream')}><span/></button></div><div className="broadcast-action"><div><strong>Local recording</strong><small>{recording ? 'Recording in progress' : 'Recording is stopped'}</small></div><button className={`toggle-button ${recording ? 'on' : ''}`} disabled={obsState !== 'connected'} onClick={() => void obsAction(recording ? 'StopRecord' : 'StartRecord')}><span/></button></div></div><div className="control-warning"><ShieldCheck size={15}/> Controls are disabled until a local OBS connection is established.</div></section><section className="panel audio-panel"><PanelHeader kicker="03 / AUDIO" title="Audio sources"/><EmptyState icon={AudioLines} title="Audio mixer integration" text="The next integration pass will read OBS input sources and add per-source mute and volume controls." onClick={() => setToast('Audio mixer is queued for the next integration pass')}/></section><section className="panel health-panel"><PanelHeader kicker="04 / STREAM HEALTH" title="Output diagnostics"/><div className="health-stats"><div><small>ACTIVE FPS</small><strong>{obsState === 'connected' ? streamStats.fps : '--'}</strong></div><div><small>DROPPED FRAMES</small><strong>{obsState === 'connected' ? streamStats.dropped : '--'}</strong></div><div><small>BITRATE</small><strong>-- <i>KBPS</i></strong></div></div><p className="field-hint">Live output metrics update when OBS reports them. Bitrate sampling is scheduled for the next integration pass.</p></section></div><FooterNote/></>}
+          <div className="production-layout">
+            <section className="panel">
+              <PanelHeader kicker="01 / SCENE COLLECTION" title="Program scenes" action="REFRESH" onAction={() => void refreshScenes()}/>
+              {obsState === 'connected' ? <div className="scene-list">{scenes.map((scene, i) => <button key={scene} className={`scene-item ${currentScene === scene ? 'selected' : ''}`} onClick={() => void obsAction('SetCurrentProgramScene', { sceneName: scene })}><span className="scene-index">{String(i + 1).padStart(2, '0')}</span><span className="scene-name">{scene}</span>{currentScene === scene ? <span className="scene-live"><span className="status-dot"/> PROGRAM</span> : <span className="scene-select">SET SCENE</span>}</button>)}</div> : <EmptyState icon={Monitor} title="No scenes detected" text="Connect OBS to read your scene collection and switch your program scene." onClick={() => setShowConnect(true)}/>}
+            </section>
+
+            <section className="panel source-panel">
+              <PanelHeader kicker="02 / SCENE SOURCES" title="Source visibility"/>
+              {obsState === 'connected' && currentScene ? <>
+                <div className="source-scene-label">CURRENT PROGRAM SCENE <strong>{currentScene}</strong></div>
+                <div className="source-list">
+                  {sceneItems.filter(item => item.sceneName === currentScene).map(item => {
+                    const busy = sourceActionBusy === `${item.sceneName}:${item.sceneItemId}`;
+                    return <div className={`source-item ${item.enabled ? '' : 'is-hidden'}`} key={`${item.sceneName}-${item.sceneItemId}`}>
+                      <div className="source-copy">
+                        <strong className="source-name">{item.sourceName}</strong>
+                        <small>{item.enabled ? 'VISIBLE' : 'HIDDEN'} <span>·</span> {item.locked ? 'LOCKED' : 'UNLOCKED'}</small>
+                      </div>
+                      <div className="source-actions">
+                        <button className={`source-control ${item.enabled ? 'active' : ''}`} type="button" title={item.enabled ? 'Hide source' : 'Show source'} aria-label={`${item.enabled ? 'Hide' : 'Show'} ${item.sourceName}`} disabled={busy} onClick={() => void toggleSceneItemVisibility(item)}>
+                          {item.enabled ? <Eye size={16}/> : <EyeOff size={16}/>}
+                        </button>
+                        <button className={`source-control ${item.locked ? 'active' : ''}`} type="button" title={item.locked ? 'Unlock source' : 'Lock source'} aria-label={`${item.locked ? 'Unlock' : 'Lock'} ${item.sourceName}`} disabled={busy} onClick={() => void toggleSceneItemLock(item)}>
+                          {item.locked ? <Lock size={16}/> : <Unlock size={16}/>}
+                        </button>
+                      </div>
+                    </div>;
+                  })}
+                  {sceneItems.filter(item => item.sceneName === currentScene).length === 0 && <div className="source-empty">No sources found in this scene.</div>}
+                </div>
+              </> : <EmptyState icon={Eye} title="No scene sources detected" text="Connect OBS to view and control the visibility and lock state of sources in your current scene." onClick={() => setShowConnect(true)}/>}
+            </section>
+
+            <section className="panel">
+              <PanelHeader kicker="03 / OUTPUT CONTROL" title="Broadcast controls"/>
+              <div className="broadcast-actions"><div className="broadcast-action"><div><strong>Stream output</strong><small>{streamActive ? 'Broadcast currently live' : 'Broadcast currently stopped'}</small></div><button className={`toggle-button ${streamActive ? 'on' : ''}`} disabled={obsState !== 'connected'} onClick={() => void obsAction(streamActive ? 'StopStream' : 'StartStream')}><span/></button></div><div className="broadcast-action"><div><strong>Local recording</strong><small>{recording ? 'Recording in progress' : 'Recording is stopped'}</small></div><button className={`toggle-button ${recording ? 'on' : ''}`} disabled={obsState !== 'connected'} onClick={() => void obsAction(recording ? 'StopRecord' : 'StartRecord')}><span/></button></div></div>
+              <div className="control-warning"><ShieldCheck size={15}/> Controls are disabled until a local OBS connection is established.</div>
+            </section>
+
+            <section className="panel audio-panel">
+              <PanelHeader kicker="04 / AUDIO" title="Audio sources" action={obsState === 'connected' ? 'REFRESH' : undefined} onAction={() => void refreshAudioSources()}/>
+              {obsState === 'connected' ? audioSources.length > 0 ? <div className="audio-source-list">
+                {audioSources.map(source => {
+                  const busy = audioActionBusy === source.inputName;
+                  const percent = Math.round(source.volumeMul * 100);
+                  const dbLabel = source.volumeMul <= 0 ? '-∞ dB' : `${source.volumeDb.toFixed(1)} dB`;
+                  return <div className={`audio-source-item ${source.muted ? 'is-muted' : ''}`} key={source.inputName}>
+                    <div className="audio-source-top">
+                      <div className="audio-source-identity">
+                        <span className="audio-source-icon"><AudioLines size={15}/></span>
+                        <div className="audio-source-copy"><strong title={source.inputName}>{source.inputName}</strong><small>{source.muted ? 'MUTED' : 'LIVE'} <span>·</span> {dbLabel}</small></div>
+                      </div>
+                      <button className={`audio-mute-button ${source.muted ? 'is-muted' : 'is-live'}`} type="button" title={source.muted ? 'Unmute source' : 'Mute source'} aria-label={`${source.muted ? 'Unmute' : 'Mute'} ${source.inputName}`} disabled={busy} onClick={() => void toggleAudioMute(source)}>
+                        {source.muted ? <VolumeX size={16}/> : <Volume2 size={16}/>}
+                        <span>{source.muted ? 'UNMUTE' : 'MUTE'}</span>
+                      </button>
+                    </div>
+                    <div className="audio-volume-row">
+                      <span className="audio-volume-label">LEVEL</span>
+                      <input aria-label={`${source.inputName} volume`} type="range" min="0" max="2" step="0.01" value={Math.min(2, Math.max(0, source.volumeMul))} disabled={busy} onChange={event => void changeAudioVolume(source, Number(event.target.value))}/>
+                      <strong>{percent}%</strong>
+                    </div>
+                  </div>;
+                })}
+              </div> : <div className="audio-empty"><div className="empty-icon"><AudioLines size={23}/></div><strong>No audio inputs detected</strong><p>OBS is connected, but no audio-capable inputs were returned.</p></div> : <EmptyState icon={AudioLines} title="Connect OBS to manage audio" text="Connect to OBS to detect audio inputs and control mute and volume levels." onClick={() => setShowConnect(true)}/>}
+            </section>
+
+            <section className="panel health-panel">
+              <PanelHeader kicker="05 / STREAM HEALTH" title="Output diagnostics"/>
+              <div className="health-stats"><div><small>ACTIVE FPS</small><strong>{obsState === 'connected' ? streamStats.fps : '--'}</strong></div><div><small>DROPPED FRAMES</small><strong>{obsState === 'connected' ? streamStats.dropped : '--'}</strong></div><div><small>BITRATE</small><strong>-- <i>KBPS</i></strong></div></div>
+              <p className="field-hint">Live output metrics update when OBS reports them. Bitrate sampling is scheduled for the next integration pass.</p>
+            </section>
+          </div><FooterNote/></>}
+
+        {page === 'streamdeck' && <>
+          <div className="page-heading">
+            <div><div className="eyebrow"><span className="eyebrow-line"/> LIVE PRODUCTION / 004</div><h1>Stream <em>deck.</em></h1><p>Your essential OBS controls, one click away.</p></div>
+            <div className={`deck-connection-state ${obsState === 'connected' ? 'is-connected' : ''}`}><span className="status-dot"/>{obsState === 'connected' ? 'OBS CONNECTED' : 'OBS NOT CONNECTED'}</div>
+          </div>
+          <section className="panel deck-workspace">
+            <div className="deck-toolbar"><div><span className="eyebrow">CONTROL SURFACE / 025 KEYS</span><h2>Studio controls</h2><p>Expanded 5 × 5 layout with broadcast, replay, scene, audio and current-scene source controls.</p></div><button className="button button-secondary" onClick={() => setShowConnect(true)}><Link2 size={15}/>{obsState === 'connected' ? 'Connection settings' : 'Connect OBS'}</button></div>
+            {obsState === 'connected' ? <div className="deck-grid">
+              <button className={`deck-key deck-key-system ${streamActive ? 'is-active' : ''}`} type="button" onClick={() => void obsAction(streamActive ? 'StopStream' : 'StartStream')}>
+                <span className="deck-key-icon"><Radio size={22}/></span><strong>{streamActive ? 'STOP STREAM' : 'START STREAM'}</strong><small>{streamActive ? 'BROADCAST LIVE' : 'BROADCAST OFF'}</small>
+              </button>
+              <button className={`deck-key deck-key-system ${recording ? 'is-active' : ''}`} type="button" onClick={() => void obsAction(recording ? 'StopRecord' : 'StartRecord')}>
+                <span className="deck-key-icon"><Video size={22}/></span><strong>{recording ? 'STOP RECORD' : 'START RECORD'}</strong><small>{recording ? 'RECORDING' : 'NOT RECORDING'}</small>
+              </button>
+              <button className={`deck-key deck-key-system ${replayBufferActive ? 'is-active' : ''}`} type="button" onClick={() => void obsAction(replayBufferActive ? 'StopReplayBuffer' : 'StartReplayBuffer')}>
+                <span className="deck-key-icon"><Repeat2 size={22}/></span><strong>{replayBufferActive ? 'STOP REPLAY' : 'START REPLAY'}</strong><small>{replayBufferActive ? 'BUFFER ACTIVE' : 'BUFFER STOPPED'}</small>
+              </button>
+              <button className="deck-key deck-key-system" type="button" disabled={!replayBufferActive || replayBufferBusy} onClick={() => void saveReplayBuffer()}>
+                <span className="deck-key-icon"><Save size={22}/></span><strong>SAVE REPLAY</strong><small>{replayBufferBusy ? 'SAVING...' : replayBufferActive ? 'SAVE LAST MOMENTS' : 'START BUFFER FIRST'}</small>
+              </button>
+              {scenes.slice(0, 5).map((scene, index) => <button key={`scene-${scene}`} className={`deck-key ${currentScene === scene ? 'is-active' : ''}`} type="button" onClick={() => void obsAction('SetCurrentProgramScene', { sceneName: scene })}>
+                <span className="deck-key-index">{String(index + 5).padStart(2, '0')}</span><span className="deck-key-icon"><Monitor size={21}/></span><strong>{scene}</strong><small>{currentScene === scene ? 'ON PROGRAM' : 'SWITCH SCENE'}</small>
+              </button>)}
+              {deckAudioSources.map((source, index) => <button key={`audio-${source.inputName}`} className={`deck-key ${source.muted ? 'is-muted' : 'is-active'}`} type="button" onClick={() => void toggleAudioMute(source)}>
+                <span className="deck-key-index">{String(5 + Math.min(scenes.length, 5) + index).padStart(2, '0')}</span><span className="deck-key-icon">{source.muted ? <VolumeX size={21}/> : <Volume2 size={21}/>}</span><strong>{source.inputName}</strong><small>{source.muted ? 'MUTED · CLICK TO UNMUTE' : 'LIVE · CLICK TO MUTE'}</small>
+              </button>)}
+              {deckSceneSources.map((item, index) => {
+                const key = `${item.sceneName}:${item.sceneItemId}`;
+                const busy = sourceActionBusy === key;
+                const slot = 4 + Math.min(scenes.length, 5) + deckAudioSources.length + index * 2 + 1;
+                return <Fragment key={`deck-source-${key}`}>
+                  <button className={`deck-key deck-key-source ${item.enabled ? 'is-active' : 'is-muted'}`} type="button" disabled={busy} title={`${item.enabled ? 'Hide' : 'Show'} ${item.sourceName} in ${item.sceneName}`} onClick={() => void toggleSceneItemVisibility(item)}>
+                    <span className="deck-key-index">{String(slot).padStart(2, '0')}</span><span className="deck-key-icon">{item.enabled ? <Eye size={21}/> : <EyeOff size={21}/>}</span><strong>{item.sourceName}</strong><small>{item.enabled ? 'VISIBLE · CLICK TO HIDE' : 'HIDDEN · CLICK TO SHOW'}</small>
+                  </button>
+                  <button className={`deck-key deck-key-source ${item.locked ? 'is-active' : ''}`} type="button" disabled={busy} title={`${item.locked ? 'Unlock' : 'Lock'} ${item.sourceName} in ${item.sceneName}`} onClick={() => void toggleSceneItemLock(item)}>
+                    <span className="deck-key-index">{String(slot + 1).padStart(2, '0')}</span><span className="deck-key-icon">{item.locked ? <Lock size={21}/> : <Unlock size={21}/>}</span><strong>{item.sourceName}</strong><small>{item.locked ? 'LOCKED · CLICK TO UNLOCK' : 'UNLOCKED · CLICK TO LOCK'}</small>
+                  </button>
+                </Fragment>;
+              })}
+              {Array.from({ length: Math.max(0, 25 - deckUsedSlots) }, (_, index) => <div key={`empty-${index}`} className="deck-key deck-key-empty"><span className="deck-key-icon"><Command size={20}/></span><strong>EMPTY SLOT</strong><small>AVAILABLE LATER</small></div>)}
+            </div> : <EmptyState icon={Command} title="Connect OBS to load your controls" text="Once connected, STREAMLINE will populate this control surface with your scenes, audio sources and broadcast actions." onClick={() => setShowConnect(true)}/>}
+            <div className="deck-footnote"><ShieldCheck size={14}/><span>Source visibility and lock keys control items in the currently selected OBS scene. All states stay synchronised with OBS.</span></div>
+          </section>
+          <FooterNote/>
+        </>}
 
         {page === 'analytics' && <>
-          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> PERFORMANCE / 004</div><h1>Stream <em>intelligence.</em></h1><p>A clear view of broadcast performance, without vanity metrics.</p></div><div className="free-chip">LOCAL SESSION DATA</div></div>
-          <div className="analytics-notice"><Activity size={17}/><div><strong>Analytics foundation</strong><p>Only metrics returned by your connected OBS session are shown as live. Twitch audience analytics will be added after account authorization. No sample figures are presented as real data.</p></div></div>
-          <div className="metric-grid analytics-metrics"><Metric label="CURRENT FPS" value={obsState === 'connected' ? String(streamStats.fps) : '--'} detail="OBS active frame rate" icon={Gauge}/><Metric label="DROPPED FRAMES" value={obsState === 'connected' ? String(streamStats.dropped) : '--'} detail="Output skipped frames" icon={Activity}/><Metric label="BROADCAST" value={streamActive ? 'LIVE' : 'OFFLINE'} detail="OBS output state" icon={Radio}/><Metric label="AUDIENCE" value="--" detail="Connect Twitch to retrieve" icon={Twitch}/></div>
-          <section className="panel analytics-empty"><div className="analytics-graphic"><div className="graph-line"/><div className="graph-labels"><span>SESSION START</span><span>LIVE METRICS WILL APPEAR HERE</span></div></div><div className="analytics-empty-copy"><span className="eyebrow">NEXT / TWITCH DATA</span><h2>Bring your channel into focus.</h2><p>Connect Twitch to build a session history with viewer trends, peak audience, follower activity and post-stream comparisons.</p><button className="button button-secondary" onClick={() => setPage('settings')}><Twitch size={15}/> Configure Twitch</button></div></section><FooterNote/></>}
+          <div className="page-heading">
+            <div>
+              <div className="eyebrow"><span className="eyebrow-line"/> PERFORMANCE / 005</div>
+              <h1>Stream <em>intelligence.</em></h1>
+              <p>A clear view of broadcast performance, without vanity metrics.</p>
+            </div>
+            <div className="free-chip">LIVE CHANNEL DATA</div>
+          </div>
+
+          {twitchStatus === 'disconnected' && <div className="analytics-notice">
+            <Twitch size={17}/>
+            <div>
+              <strong>Connect your Twitch channel</strong>
+              <p>Authorize Twitch in Settings to retrieve your channel profile, current broadcast and live viewer count.</p>
+              <button className="button button-secondary" type="button" onClick={() => setPage('settings')}><Twitch size={15}/> Configure Twitch</button>
+            </div>
+          </div>}
+
+          {twitchStatus === 'loading' && <section className="panel analytics-empty">
+            <div className="analytics-empty-copy"><span className="eyebrow">TWITCH INTEGRATION</span><h2>Checking your connection.</h2><p>STREAMLINE is checking whether your Twitch account is connected.</p></div>
+          </section>}
+
+          {twitchStatus === 'error' && <div className="analytics-notice">
+            <Activity size={17}/><div><strong>Could not check Twitch connection</strong><p>{twitchError || 'Try refreshing the Twitch connection from Settings.'}</p>
+            <button className="button button-secondary" type="button" onClick={() => void loadTwitchStatus()}><RefreshCw size={15}/> Retry connection check</button></div>
+          </div>}
+
+          {twitchStatus === 'connected' && <>
+            {twitchLiveStatus === 'loading' && !twitchLiveData && <section className="panel analytics-empty"><div className="analytics-empty-copy"><span className="eyebrow">TWITCH DATA</span><h2>Loading channel data.</h2><p>Fetching your current Twitch channel and broadcast status.</p></div></section>}
+
+            {twitchLiveStatus === 'error' && <div className="analytics-notice">
+              <Activity size={17}/><div><strong>Live Twitch data unavailable</strong><p>{twitchLiveError || 'Could not retrieve your current channel information.'}</p>
+              <button className="button button-secondary" type="button" onClick={() => void loadTwitchLive()}><RefreshCw size={15}/> Try again</button></div>
+            </div>}
+
+            {twitchLiveData && <>
+              <section className="panel twitch-live-panel">
+                <div className="twitch-live-header">
+                  <div className="twitch-channel-identity">
+                    {twitchLiveData.channel.profileImageUrl
+                      ? <img className="twitch-channel-avatar" src={twitchLiveData.channel.profileImageUrl} alt={`${twitchLiveData.channel.displayName} profile`}/>
+                      : <div className="twitch-channel-avatar twitch-avatar-fallback"><Twitch size={22}/></div>}
+                    <div><span className="eyebrow">CONNECTED CHANNEL</span><h2>{twitchLiveData.channel.displayName}</h2><p>@{twitchLiveData.channel.login}</p></div>
+                  </div>
+                  <div className={`twitch-live-state ${twitchLiveData.stream.live ? 'is-live' : 'is-offline'}`}><span className="status-dot"/>{twitchLiveData.stream.live ? 'LIVE NOW' : 'OFFLINE'}</div>
+                </div>
+
+                {twitchLiveData.stream.live ? <div className="twitch-stream-details">
+                  {twitchLiveData.stream.thumbnailUrl && <img className="twitch-stream-thumbnail" src={twitchLiveData.stream.thumbnailUrl.replace('{width}', '640').replace('{height}', '360')} alt="Current Twitch stream thumbnail"/>}
+                  <div className="twitch-stream-copy">
+                    <span className="eyebrow">CURRENT BROADCAST</span>
+                    <h3>{twitchLiveData.stream.title || 'Untitled broadcast'}</h3>
+                    <p>{twitchLiveData.stream.gameName || 'Category not provided'}{twitchLiveData.stream.language ? ` · ${twitchLiveData.stream.language.toUpperCase()}` : ''}</p>
+                    {twitchLiveData.stream.startedAt && <small>Started {new Date(twitchLiveData.stream.startedAt).toLocaleString()}</small>}
+                  </div>
+                </div> : <div className="twitch-offline-copy"><strong>Your channel is not live right now.</strong><p>When you start a broadcast, its title, category, start time and live viewer count will appear here.</p></div>}
+
+                <div className="twitch-fetch-info"><span>{twitchLiveRefreshing ? 'REFRESHING CHANNEL DATA...' : `LAST CHECKED ${new Date(twitchLiveData.fetchedAt).toLocaleTimeString()}`}</span>
+                  <button className="button button-secondary" type="button" onClick={() => void loadTwitchLive()} disabled={twitchLiveRefreshing}><RefreshCw size={14}/> Refresh</button>
+                </div>
+              </section>
+
+              <div className="metric-grid analytics-metrics">
+                <Metric label="CURRENT VIEWERS" value={twitchLiveData.stream.live ? twitchLiveData.stream.viewerCount.toLocaleString() : '0'} detail={twitchLiveData.stream.live ? 'Live Twitch audience' : 'Channel currently offline'} icon={Eye}/>
+                <Metric label="CURRENT FPS" value={obsState === 'connected' ? String(streamStats.fps) : '--'} detail="OBS active frame rate" icon={Gauge}/>
+                <Metric label="DROPPED FRAMES" value={obsState === 'connected' ? String(streamStats.dropped) : '--'} detail="OBS output skipped frames" icon={Activity}/>
+                <Metric label="BROADCAST" value={twitchLiveData.stream.live ? 'LIVE' : 'OFFLINE'} detail="Twitch channel status" icon={Radio}/>
+              </div>
+            </>}
+          </>}
+          <FooterNote/>
+        </>}
 
         {page === 'settings' && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/> CONFIGURATION / 005</div><h1>System <em>settings.</em></h1><p>Manage local connections and your STREAMLINE workspace.</p></div></div>
@@ -391,8 +1134,151 @@ export default function App() {
                 <div className="settings-actions"><button className="button button-primary" onClick={() => openAuth('signup')}><UserPlus size={15}/> Create account</button><button className="button button-secondary" onClick={() => openAuth('signin')}><LogIn size={15}/> Sign in</button></div>
               </>}
             </section>
-            <section className="panel settings-panel"><PanelHeader kicker="02 / LOCAL INTEGRATION" title="OBS WebSocket"/><p className="settings-description">Connect to OBS Studio running on this computer. STREAMLINE communicates with OBS locally through its WebSocket server.</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)} placeholder="ws://127.0.0.1:4455"/></div><div className="form-field"><label>SERVER PASSWORD <span className="optional-label">OPTIONAL IF AUTH DISABLED</span></label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="Enter your OBS WebSocket password" autoComplete="new-password"/></div><div className="settings-actions"><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Link2 size={15}/> Connect to OBS</button>{obsState === 'connected' && <button className="button button-secondary" onClick={() => void disconnectOBS()}><Unplug size={15}/> Disconnect</button>}</div>{obsError && <div className="error-message settings-error">{obsError}</div>}<div className="setup-guide"><strong>Before connecting</strong><ol><li>Open OBS Studio on this computer.</li><li>Go to <b>Tools → WebSocket Server Settings</b>.</li><li>Enable the WebSocket server and confirm the port (default 4455).</li><li>Set a password if authentication is enabled, then connect here.</li></ol></div></section>
-            <section className="panel settings-panel"><PanelHeader kicker="03 / PLATFORM INTEGRATION" title="Twitch account"/><div className="integration-row"><div className="integration-logo twitch-logo"><Twitch size={20}/></div><div className="integration-copy"><strong>Twitch</strong><small>Channel details, chat and audience metrics</small></div><span className="coming-soon">NOT CONNECTED</span></div><p className="settings-description">Twitch OAuth is planned for the next integration pass. We will use Twitch's official authorization flow and request only the permissions required for the features you enable.</p><button className="button button-secondary" disabled><Twitch size={15}/> Twitch connection coming next</button><div className="security-note"><ShieldCheck size={16}/><span>Never paste your Twitch client secret or access token into this interface. Authentication will be handled through a secure OAuth flow.</span></div></section>
+            <section className="panel settings-panel">
+              <PanelHeader kicker="02 / LOCAL INTEGRATION" title="OBS WebSocket"/>
+              <p className="settings-description">Connect to OBS Studio running on this computer. STREAMLINE communicates with OBS locally through its WebSocket server.</p>
+              <div className={`connection-pill ${statusClass}`}><span className="status-dot"/>{statusLabel}</div>
+              <div className="form-field">
+                <label>WEBSOCKET ADDRESS</label>
+                <input value={obsHost} onChange={e => setObsHost(e.target.value)} placeholder="ws://127.0.0.1:4455"/>
+              </div>
+              <div className="form-field">
+                <label>SERVER PASSWORD <span className="optional-label">OPTIONAL IF AUTH DISABLED</span></label>
+                <input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="Enter your OBS WebSocket password" autoComplete="new-password"/>
+              </div>
+              <div className="settings-actions">
+                <button className="button button-primary" disabled={obsState === 'connecting'} onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}>
+                  <Link2 size={15}/> {obsState === 'connected' ? 'Reconnect OBS' : obsState === 'connecting' ? 'Connecting...' : 'Connect to OBS'}
+                </button>
+                {obsState === 'connected' && <button className="button button-secondary" onClick={() => void disconnectOBS()}><Unplug size={15}/> Disconnect</button>}
+              </div>
+              {obsError && <div className="error-message settings-error">{obsError}</div>}
+              <div className="setup-guide">
+                <strong>Before connecting</strong>
+                <ol>
+                  <li>Open OBS Studio on this computer.</li>
+                  <li>Go to <b>Tools → WebSocket Server Settings</b>.</li>
+                  <li>Enable the WebSocket server and confirm the port (default 4455).</li>
+                  <li>Set a password if authentication is enabled, then connect here.</li>
+                </ol>
+              </div>
+            </section>
+            <section className="panel settings-panel">
+              <PanelHeader kicker="03 / PLATFORM INTEGRATION" title="Twitch account"/>
+
+              <div className="integration-row">
+                <div className="integration-logo twitch-logo"><Twitch size={20}/></div>
+                <div className="integration-copy">
+                  <strong>Twitch</strong>
+                  <small>
+                    {twitchStatus === 'connected' && twitchAccount
+                      ? `Connected as @${twitchAccount.username}`
+                      : 'Channel details, chat and audience metrics'}
+                  </small>
+                </div>
+
+                {twitchStatus === 'connected' && (
+                  <span className="connected-label"><Check size={12}/> CONNECTED</span>
+                )}
+                {twitchStatus === 'disconnected' && (
+                  <span className="coming-soon">NOT CONNECTED</span>
+                )}
+                {twitchStatus === 'loading' && (
+                  <span className="coming-soon">CHECKING...</span>
+                )}
+                {twitchStatus === 'error' && (
+                  <span className="coming-soon">UNAVAILABLE</span>
+                )}
+              </div>
+
+              {twitchStatus === 'connected' && twitchAccount ? (
+                <>
+                  <p className="settings-description">
+                    Your Twitch account is securely connected to STREAMLINE.
+                    Your authorization tokens are encrypted before storage.
+                  </p>
+
+                  <div className="settings-detail">
+                    <span>TWITCH USERNAME</span>
+                    <strong>@{twitchAccount.username}</strong>
+                  </div>
+
+                  <div className="settings-detail">
+                    <span>TWITCH USER ID</span>
+                    <strong>{twitchAccount.twitchUserId}</strong>
+                  </div>
+
+                  <div className="settings-actions">
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => void loadTwitchStatus()}
+                      disabled={twitchBusy}
+                    >
+                      <RefreshCw size={15}/> Refresh status
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => void disconnectTwitch()}
+                      disabled={twitchBusy}
+                    >
+                      <Unplug size={15}/>
+                      {twitchBusy ? 'Disconnecting...' : 'Disconnect Twitch'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="settings-description">
+                    Connect your Twitch channel to STREAMLINE using Twitch's
+                    official OAuth authorization. Your account will be linked
+                    securely to your personal workspace.
+                  </p>
+
+                  <div className="settings-actions">
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      onClick={connectTwitch}
+                      disabled={
+                        twitchBusy ||
+                        twitchStatus === 'loading' ||
+                        authStatus !== 'authenticated'
+                      }
+                    >
+                      <Twitch size={15}/>
+                      {twitchBusy ? 'Connecting...' : 'Connect Twitch'}
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => void loadTwitchStatus()}
+                      disabled={
+                        twitchBusy ||
+                        twitchStatus === 'loading' ||
+                        authStatus !== 'authenticated'
+                      }
+                    >
+                      <RefreshCw size={15}/> Refresh
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {twitchError && (
+                <div className="error-message settings-error">{twitchError}</div>
+              )}
+
+              <div className="security-note">
+                <ShieldCheck size={16}/>
+                <span>
+                  Twitch authentication is handled through a secure OAuth flow.
+                  Access and refresh tokens are encrypted before storage.
+                  Never expose your Twitch client secret.
+                </span>
+              </div>
+            </section>
             <section className="panel settings-panel"><PanelHeader kicker="04 / WORKSPACE" title="Product configuration"/><div className="integration-row"><div className="integration-logo"><Zap size={19}/></div><div className="integration-copy"><strong>STREAMLINE {authStatus === 'authenticated' ? 'account' : 'guest'} profile</strong><small>{authStatus === 'authenticated' ? 'Authenticated account' : 'Preferences stored in this browser'}</small></div><span className="connected-label"><Check size={12}/> ACTIVE</span></div><div className="settings-divider"/><div className="settings-detail"><span>PRODUCT VERSION</span><strong>0.1.0 / FOUNDATION</strong></div><div className="settings-detail"><span>GENERATION ENGINE</span><strong>LOCAL / RULE-BASED</strong></div><div className="settings-detail"><span>DATA MODE</span><strong>{authStatus === 'authenticated' ? 'ACCOUNT SESSION / CLOUD SYNC PENDING' : 'GUEST / LOCAL BROWSER'}</strong></div></section>
           </div><FooterNote/>
         </>}
@@ -423,7 +1309,7 @@ export default function App() {
       </div>
     </div>}
 
-    {showConnect && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowConnect(false); }}><div className="connect-modal"><div className="modal-heading"><div><span className="eyebrow">LOCAL INTEGRATION / OBS</span><h2>Connect your <em>studio.</em></h2></div><button className="icon-button" onClick={() => setShowConnect(false)}><X size={18}/></button></div><p>Connect STREAMLINE to OBS Studio running on this computer.</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)}/></div><div className="form-field"><label>PASSWORD</label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="OBS WebSocket password"/></div>{obsError && <div className="error-message">{obsError}</div>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setShowConnect(false)}>Cancel</button><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Wifi size={15}/> Connect</button></div><div className="modal-footnote"><ShieldCheck size={13}/> Your OBS password is used for this local connection and is not uploaded to a server.</div></div></div>}
+    {showConnect && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowConnect(false); }}><div className="connect-modal"><div className="modal-heading"><div><span className="eyebrow">LOCAL INTEGRATION / OBS</span><h2>{obsReconnectPrompt ? <>Reconnect your <em>studio.</em></> : <>Connect your <em>studio.</em></>}</h2></div><button className="icon-button" onClick={() => { setShowConnect(false); setObsReconnectPrompt(false); }}><X size={18}/></button></div><p>{obsReconnectPrompt ? 'STREAMLINE was connected to OBS before this page refreshed. Enter your OBS WebSocket password to restore the connection.' : 'Connect STREAMLINE to OBS Studio running on this computer.'}</p><div className="form-field"><label>WEBSOCKET ADDRESS</label><input value={obsHost} onChange={e => setObsHost(e.target.value)}/></div><div className="form-field"><label>PASSWORD</label><input type="password" value={obsPassword} onChange={e => setObsPassword(e.target.value)} placeholder="OBS WebSocket password"/></div>{obsError && <div className="error-message">{obsError}</div>}<div className="modal-actions"><button className="button button-secondary" onClick={() => { setShowConnect(false); setObsReconnectPrompt(false); }}>Cancel</button><button className="button button-primary" onClick={() => { localStorage.setItem('streamline-obs-host', obsHost); void connectOBS(); }}><Wifi size={15}/> {obsReconnectPrompt ? 'Reconnect' : 'Connect'}</button></div><div className="modal-footnote"><ShieldCheck size={13}/> Your OBS password is used for this local connection and is not uploaded to a server.</div></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}
   </div>;
 }
