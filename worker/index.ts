@@ -321,7 +321,10 @@ async function getWorkspaceForRequest(
   userId: string,
   env: Env,
 ): Promise<string | null> {
-  const requestedId = request.headers.get("X-Workspace-Id")?.trim();
+  const requestUrl = new URL(request.url);
+  const requestedId =
+    request.headers.get("X-Workspace-Id")?.trim() ||
+    requestUrl.searchParams.get("workspaceId")?.trim();
   const workspaceId = requestedId || `personal_${userId}`;
 
   const membership = await env.DB.prepare(`
@@ -458,6 +461,17 @@ async function startTwitchConnection(
   authorizeUrl.searchParams.set("response_type", "code");
   authorizeUrl.searchParams.set("scope", "");
   authorizeUrl.searchParams.set("state", state);
+
+  // Fetch-based callers need the authorization URL as JSON so the
+  // browser can keep the Better Auth session on this API request.
+  // The actual Twitch authorization still happens as a top-level redirect.
+  if (request.headers.get("Accept")?.includes("application/json")) {
+    return jsonResponse(
+      { data: { authorizationUrl: authorizeUrl.toString() } },
+      200,
+      crypto.randomUUID(),
+    );
+  }
 
   return redirectResponse(authorizeUrl.toString());
 }

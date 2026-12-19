@@ -6,7 +6,7 @@
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
   "vars": {
-  "ALLOWED_ORIGINS": "http://localhost:5173,https://streamline-9lo.pages.dev,https://backend-foundation.streamline-9lo.pages.dev,https://203d50a5.streamline-9lo.pages.dev"
+  "ALLOWED_ORIGINS": "http://localhost:5173,https://streamline-9lo.pages.dev,https://backend-foundation.streamline-9lo.pages.dev,https://203d50a5.streamline-9lo.pages.dev,https://5882868f.streamline-9lo.pages.dev"
 },
   "observability": {
     "enabled": true

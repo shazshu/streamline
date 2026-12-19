@@ -513,20 +513,57 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [page, authStatus, twitchStatus]);
 
-  function connectTwitch() {
+  async function connectTwitch() {
     if (authStatus !== 'authenticated') {
       setToast('Sign in to STREAMLINE before connecting Twitch.');
       openAuth('signin');
       return;
     }
 
+    if (twitchBusy) return;
+
     setTwitchBusy(true);
     setTwitchError('');
 
-    // OAuth requires a top-level browser redirect, not fetch().
-    window.location.assign(
-      `${API_URL}/api/v1/integrations/twitch/connect?workspaceId=${encodeURIComponent(activeWorkspaceId)}`, 
-    );
+    try {
+      const response = await fetch(
+        `${API_URL}/api/v1/integrations/twitch/connect?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            Accept: 'application/json',
+          },
+          cache: 'no-store',
+        },
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result?.error?.message ||
+            result?.message ||
+            'Could not start Twitch connection.',
+        );
+      }
+
+      const authorizationUrl = result?.data?.authorizationUrl;
+
+      if (!authorizationUrl) {
+        throw new Error('Twitch authorization URL was not returned.');
+      }
+
+      window.location.assign(authorizationUrl);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Could not connect to Twitch.';
+
+      setTwitchError(message);
+      setTwitchBusy(false);
+    }
   }
 
   async function disconnectTwitch() {
