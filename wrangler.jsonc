@@ -6,7 +6,8 @@
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
   "vars": {
-  "ALLOWED_ORIGINS": "http://localhost:5173,https://streamline-9lo.pages.dev,https://backend-foundation.streamline-9lo.pages.dev,https://203d50a5.streamline-9lo.pages.dev,https://5882868f.streamline-9lo.pages.dev"
+  "ALLOWED_ORIGINS": "http://localhost:5173,https://streamline-9lo.pages.dev,https://backend-foundation.streamline-9lo.pages.dev,https://203d50a5.streamline-9lo.pages.dev,https://5882868f.streamline-9lo.pages.dev,https://1208d5aa.streamline-9lo.pages.dev",
+  "TWITCH_REDIRECT_URI": "https://streamline-api.shahzilakhtar777.workers.dev/api/v1/integrations/twitch/callback"
 },
   "observability": {
     "enabled": true
