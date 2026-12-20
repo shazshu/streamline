@@ -2,9 +2,9 @@
 
 **Creator Operations Command Centre**
 
-STREAMLINE is a browser-based command centre for the work surrounding a live stream. It brings local OBS production controls, Twitch account connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard.
+STREAMLINE is a browser-based creator operations command centre designed to let streamers manage their production without constantly switching away from the game they are playing. It brings OBS controls, Twitch connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard. The longer-term direction is to make a phone or tablet a practical second-screen control surface, so creators can monitor and operate their stream without needing a second monitor or dedicated control hardware.
 
-The current repository is an evolving **v0.1.0 foundation**, not a finished SaaS platform. The frontend and API are deployed separately.
+The current repository is an evolving **v0.1.0 foundation**, not a finished SaaS platform. Direct browser-to-OBS control is implemented for supported local setups. Secure remote control from a separate phone, tablet, or computer is a key product goal, but that connection path is still under development. The frontend and API are deployed separately.
 
 - **Production frontend:** https://streamline-9lo.pages.dev
 - **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
@@ -13,6 +13,7 @@ The current repository is an evolving **v0.1.0 foundation**, not a finished SaaS
 ## Contents
 
 - [Purpose and vision](#purpose-and-vision)
+- [The second-screen problem](#the-second-screen-problem)
 - [Product features](#product-features)
 - [Implementation status](#implementation-status)
 - [Architecture](#architecture)
@@ -42,6 +43,14 @@ STREAMLINE aims to provide one place to manage that workflow:
 5. **Scale:** support multiple creator workspaces and, eventually, durable stream history and richer team workflows.
 
 The current code implements meaningful parts of this direction. The roadmap and database foundations should not be mistaken for shipped functionality.
+
+## The second-screen problem
+
+A streamer should not have to keep moving away from a game to check OBS, change a scene, adjust audio, or manage the broadcast. On a single-monitor setup, switching between a game and OBS can interrupt play and contribute to performance issues on some systems. Even with two monitors, keeping OBS visible and interacting with it can be distracting.
+
+STREAMLINE is being built around a different workflow: keep the game on the main display and use a phone or iPad as a companion control surface. The creator should be able to check stream readiness, see production status, and trigger OBS actions from that separate device. This also gives creators without a second monitor another way to access their production controls.
+
+The remote-device experience is a product goal, not a currently completed capability. The secure connection between a mobile device and OBS is still being developed. Until that work is complete, the existing direct browser-to-OBS connection has network and browser-security limitations.
 
 ## Product features
 
@@ -74,9 +83,11 @@ With an active OBS connection, the application can:
 
 These commands are sent from the browser directly to the connected OBS instance. They do not pass through the Cloudflare Worker.
 
-### Stream Deck
+### A more accessible control surface
 
-A Stream Deck section is present in the application navigation and page model. The current repository does not establish an Elgato hardware or SDK integration. A navigation entry is not evidence that hardware control is implemented.
+Dedicated streaming control hardware can be useful, but it is an additional purchase that not every creator can justify. STREAMLINE aims to make common production controls available through a device many creators already own, such as a phone or tablet. The goal is to reduce dependence on expensive dedicated hardware for everyday actions like switching scenes, controlling audio, and managing stream output.
+
+This does not mean STREAMLINE is already a full replacement for an Elgato Stream Deck. Hardware integration, customizable physical keys, and a complete macro ecosystem are not implemented. The current value proposition is software-based access to common OBS controls, with remote mobile control still in development.
 
 ### Analytics
 
@@ -113,7 +124,9 @@ Guest use is supported. Guest preferences are browser-local. Authenticated works
 | Personal workspace provisioning | Implemented | Created on sign-up and ensured on email sign-in. |
 | Additional workspaces | Implemented | Authenticated users can create and select workspaces. |
 | Historical stream analytics | Schema foundation only | Tables exist; complete collection/reporting is not implemented. |
-| Stream Deck hardware integration | Not implemented | No hardware integration is established. |
+| Mobile/tablet remote OBS control | In development | Intended second-screen control experience; secure remote connection is not implemented yet. |
+| Affordable software control surface | Product direction | Aims to make common OBS controls accessible without requiring dedicated control hardware. |
+| Stream Deck hardware integration | Not implemented | No Elgato hardware or SDK integration is established. |
 | Secure remote OBS relay | Not implemented | Browser currently connects directly to OBS. |
 | Cross-device preference sync | Partial | Account/workspace data exists; many preferences remain local. |
 | Generative AI provider | Not implemented | Metadata generation is deterministic and local. |
@@ -151,9 +164,11 @@ The Cloudflare Worker is configured in wrangler.jsonc. It handles Better Auth re
 
 Cloudflare D1 is bound to the Worker as DB. It stores account/workspace records, provider connection metadata, OAuth state, and the schema foundation for stream sessions and metrics. Twitch provider tokens are encrypted by the application before storage.
 
-### Why OBS is separate
+### Current and intended connection models
 
-OBS is a local desktop application. The browser creates a WebSocket connection directly to OBS. The OBS password is not sent to the Streamline Worker. This keeps local production traffic separate from account and Twitch API traffic.
+Today, OBS is a local desktop application and the browser creates a WebSocket connection directly to it. The OBS password is not sent to the Streamline Worker. This keeps local production traffic separate from account and Twitch API traffic.
+
+The intended experience is broader: a creator opens STREAMLINE on a phone or tablet, connects to the OBS instance running on their gaming computer, and uses the mobile device as a remote control surface. This requires a secure, authenticated connection path between the remote device and the local OBS instance.
 
 A hosted HTTPS frontend connecting to a local or LAN ws:// endpoint can encounter browser mixed-content and local-network restrictions. Remote-device access is not guaranteed by the current implementation. There is no secure local companion/relay deployed yet.
 
@@ -443,7 +458,7 @@ A frontend deployment does not deploy the Worker, and a Worker deployment does n
 
 ## Known limitations
 
-1. **Remote OBS connectivity is unresolved.** Direct browser-to-OBS works in supported local setups, but a hosted HTTPS page connecting to a remote device's ws:// endpoint can be blocked by browser mixed-content or local-network policies. No secure WebSocket relay or local companion service is deployed.
+1. **Remote OBS connectivity is still in development.** The intended workflow is to control OBS on a gaming computer from STREAMLINE running on a phone, iPad, or another device. Direct browser-to-OBS works in supported local setups, but a hosted HTTPS page connecting to a remote device's ws:// endpoint can be blocked by browser mixed-content or local-network policies. No secure WebSocket relay or local companion service is deployed yet.
 2. **OBS connection timeout and failure UX need improvement.** The main UI sets connecting before awaiting the WebSocket handshake and initialization calls. The sequence is not bounded by a robust timeout, so a stalled attempt can leave the UI showing Connecting.
 3. **OBS is browser-session scoped.** The Worker does not proxy OBS commands. The browser must reach the OBS host and port directly.
 4. **Analytics are primarily live/current.** D1 has stream-session and metric tables, but a complete collection and historical reporting pipeline is not implemented.
@@ -498,4 +513,4 @@ streamline/
 
 STREAMLINE currently has a deployed frontend, a separately deployed Worker, direct OBS integration, Better Auth account flows, workspace provisioning, and Twitch OAuth/live status integration.
 
-The next major engineering step for remote OBS use is a secure, authenticated local companion/relay architecture with clear connection lifecycle handling. Historical analytics, hardware Stream Deck support, and actual AI inference remain separate product milestones.
+The next major engineering step is a secure, authenticated local companion/relay architecture that makes the second-screen workflow reliable across devices. The product direction is to give creators practical remote production controls from a phone or tablet, reduce the need to switch away from a game, and make common control features accessible without requiring a dedicated hardware deck. Historical analytics, hardware Stream Deck support, and actual AI inference remain separate product milestones.
