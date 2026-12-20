@@ -2,7 +2,7 @@
 
 **Creator Operations Command Centre**
 
-STREAMLINE is a browser-based creator operations command centre designed to let streamers manage their production without constantly switching away from the game they are playing. It brings OBS controls, Twitch connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard. The longer-term direction is to make a phone or tablet a practical second-screen control surface, so creators can monitor and operate their stream without needing a second monitor or dedicated control hardware.
+STREAMLINE is a browser-based creator operations command centre designed to let streamers manage their production without constantly switching away from the game they are playing. It brings OBS controls, Twitch connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard. Streamline turns a phone or tablet into a second-screen control surface, letting creators monitor and control their stream while keeping their main display focused on the game, without needing a second monitor or dedicated control hardware.
 
 The current repository is an evolving **v0.1.0 foundation**, not a finished SaaS platform. Direct browser-to-OBS control is implemented for supported local setups. Secure remote control from a separate phone, tablet, or computer is a key product goal, but that connection path is still under development. The frontend and API are deployed separately.
 
