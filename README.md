@@ -83,11 +83,13 @@ With an active OBS connection, the application can:
 
 These commands are sent from the browser directly to the connected OBS instance. They do not pass through the Cloudflare Worker.
 
-### A more accessible control surface
+### Mobile remote control and an accessible control surface
 
-Dedicated streaming control hardware can be useful, but it is an additional purchase that not every creator can justify. STREAMLINE aims to make common production controls available through a device many creators already own, such as a phone or tablet. The goal is to reduce dependence on expensive dedicated hardware for everyday actions like switching scenes, controlling audio, and managing stream output.
+STREAMLINE is being designed to let creators use an iPad or smartphone as a remote control surface for OBS. The intended workflow is to keep the game on the main display while using a separate mobile device to switch scenes, manage audio, monitor stream status, and control production without repeatedly moving away from the game. It also gives creators who do not own a second monitor another way to access their streaming controls.
 
-This does not mean STREAMLINE is already a full replacement for an Elgato Stream Deck. Hardware integration, customizable physical keys, and a complete macro ecosystem are not implemented. The current value proposition is software-based access to common OBS controls, with remote mobile control still in development.
+Dedicated streaming control hardware can be useful, but it is an additional purchase that not every creator can justify. STREAMLINE aims to make common production controls available through devices many creators already own, reducing the need to buy dedicated hardware for everyday actions.
+
+**Implementation status:** Mobile remote control is a core product goal and is still being completed. The secure remote connection between the mobile device and the computer running OBS is not yet implemented. STREAMLINE should not be considered a working remote OBS controller or a full replacement for an Elgato Stream Deck at this stage. Hardware integration, customizable physical keys, and a complete macro ecosystem are also not implemented.
 
 ### Analytics
 
