@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
  *
  * A "host" is a computer that is connected to OBS. A "remote" is a phone, tablet or
  * other computer that controls it. Each account has its own relay, chosen by the Worker
- * from a signed ticket, so devices of different accounts can never meet. Nothing is stored.
+ * from a signed ticket, so devices of different accounts can never meet. Messages are never stored.
  */
 
 type Role = "host" | "remote";
@@ -25,6 +25,16 @@ export class ObsRelay extends DurableObject {
     super(ctx, env as never);
     // Answered by the platform, so an idle relay can sleep.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /** Counts today's AI writes for this account, so one person cannot use up the shared daily allowance. */
+  async takeAiWrite(limit: number): Promise<boolean> {
+    const day = new Date().toISOString().slice(0, 10);
+    const used = await this.ctx.storage.get<{ day: string; count: number }>("ai-writes");
+    const count = used?.day === day ? used.count : 0;
+    if (count >= limit) return false;
+    await this.ctx.storage.put("ai-writes", { day, count: count + 1 });
+    return true;
   }
 
   async fetch(request: Request): Promise<Response> {

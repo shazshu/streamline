@@ -4,7 +4,7 @@
 
 STREAMLINE is a browser-based creator operations command centre designed to let streamers manage their production without constantly switching away from the game they are playing. It brings OBS controls, Twitch connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard. Streamline turns a phone or tablet into a second-screen control surface, letting creators monitor and control their stream while keeping their main display focused on the game, without needing a second monitor or dedicated control hardware.
 
-The current repository is an evolving **v0.1.0 foundation**, not a finished SaaS platform. Direct browser-to-OBS control is implemented for supported local setups. A phone, tablet or second computer signed in to the same account can control it through a private relay. The frontend and API are deployed separately.
+The current repository is an evolving **v0.6.0 foundation**, not a finished SaaS platform. Direct browser-to-OBS control is implemented for supported local setups. A phone, tablet or second computer signed in to the same account can control it through a private relay. The frontend and API are deployed separately.
 
 - **Production frontend:** https://streamline-9lo.pages.dev
 - **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
@@ -62,11 +62,11 @@ This is a live view of the current browser's OBS connection, not a historical re
 
 ### AI Stream Producer
 
-The producer accepts a game/category, a stream vibe, and notes about the planned stream. It generates a title and description using local deterministic rules and templates.
+The producer accepts a game/category, a stream vibe, and notes about the planned stream. For signed-in users it returns five titles, a description and tags written by Cloudflare Workers AI through `POST /api/v1/producer/write` (see `worker/producer.ts`). Each account gets 40 AI writes per day.
 
 When Twitch is connected, the Update Twitch button writes the chosen title, category and tags to the channel through `PATCH /api/v1/integrations/twitch/channel`. OBS itself stores none of these; they belong to Twitch. This needs the `channel:manage:broadcast` permission, so accounts connected before it was requested must approve once more. Nothing is sent until the button is pressed.
 
-**This is not currently generative AI.** No model inference service or external AI provider is called by this feature. The product-facing label describes the intended workflow, while the current implementation is a local rules/template engine.
+The Worker needs the `AI` binding in `wrangler.jsonc`. It tries `gpt-oss-120b` first and `llama-3.3-70b` second. Guests, and anyone whose request fails or passes the daily limit, get ready-made lines from `src/lib/plan.ts`, and the page says so.
 
 ### Production
 
@@ -122,7 +122,7 @@ Guest use is supported. Guest preferences are browser-local. Authenticated works
 |---|---|---|
 | Responsive dashboard and navigation | Implemented | React UI, dark/light theme state, mobile navigation. |
 | Overview dashboard | Implemented | Reflects current local OBS state. |
-| Stream metadata helper | Implemented | Deterministic local rules/templates, not model inference. |
+| Stream metadata helper | Implemented | Workers AI when signed in, ready-made local lines otherwise. |
 | OBS WebSocket connection | Implemented for direct browser-to-OBS use | Uses obs-websocket-js v5. |
 | OBS scenes and sources | Implemented | Scene switching, source visibility and lock state. |
 | OBS audio controls | Implemented in the current application | Input discovery, mute and volume controls. |
@@ -140,7 +140,8 @@ Guest use is supported. Guest preferences are browser-local. Authenticated works
 | Stream Deck hardware integration | Not implemented | No Elgato hardware or SDK integration is established. |
 | Secure remote OBS relay | Implemented | One Durable Object per account; signed one-minute passes; fixed list of OBS requests. |
 | Cross-device preference sync | Partial | Account/workspace data exists; many preferences remain local. |
-| Generative AI provider | Not implemented | Metadata generation is deterministic and local. |
+| Generative AI provider | Implemented | Cloudflare Workers AI, used for stream titles, descriptions and tags. |
+| User profile | Implemented | Username and picture. Pictures are cropped to 256 px in the browser and stored with the user. |
 
 ## Architecture
 
@@ -476,7 +477,7 @@ A frontend deployment does not deploy the Worker, and a Worker deployment does n
 2. **OBS connection timeout and failure UX need improvement.** The main UI sets connecting before awaiting the WebSocket handshake and initialization calls. The sequence is not bounded by a robust timeout, so a stalled attempt can leave the UI showing Connecting.
 3. **OBS is browser-session scoped.** The Worker does not proxy OBS commands. The browser must reach the OBS host and port directly.
 4. **Analytics are primarily live/current.** D1 has stream-session and metric tables, but a complete collection and historical reporting pipeline is not implemented.
-5. **The metadata producer is not generative AI.** It uses deterministic local logic.
+5. **AI titles depend on the daily Workers AI allowance.** Past it, the producer uses ready-made lines.
 6. **Stream Deck is not integrated with hardware.** A navigation entry exists, but the repository does not implement a device/SDK connection.
 7. **Cross-device preferences are partial.** The active workspace and OBS endpoint are stored locally. The OBS password is not persisted. Not every UI preference is synchronized.
 8. **Safari cross-site session behavior may vary.** The Pages and Worker URLs are on different sites, and browser privacy protections can interfere with cross-site cookies and session restoration.

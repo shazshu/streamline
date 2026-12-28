@@ -11,7 +11,7 @@ import { useAccount } from './hooks/useAccount';
 import { isHandheld, useRemote } from './hooks/useRemote';
 import { useTwitchSync } from './hooks/useTwitchSync';
 import { useObs } from './hooks/useObs';
-import { games, vibes, writePlan, type Plan, type PlanInput } from './lib/plan';
+import { games, vibes, writeFromLines, writeWithAi, type Plan, type PlanInput } from './lib/plan';
 import { readyChecks } from './lib/ready';
 import { Analytics } from './pages/Analytics';
 import { Overview } from './pages/Overview';
@@ -48,7 +48,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [dialog, setDialog] = useState<'obs' | 'workspace' | 'palette' | 'help' | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [planInput, setPlanInput] = useState<PlanInput>({ game: games[0], custom: '', vibe: vibes[0], notes: 'Ranked matches, clutch moments and viewer interaction.' });
+  const [planInput, setPlanInput] = useState<PlanInput>({ game: games[0], custom: '', vibe: vibes[0], notes: '' });
+  const [writing, setWriting] = useState(false);
+  const [navHidden, setNavHidden] = useState(() => localStorage.getItem('streamline-nav') === 'hidden');
   const [navOpen, setNavOpen] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(loadPlan);
   const [guestNote, setGuestNote] = useState(() => localStorage.getItem('streamline-guest-note') !== 'hidden');
@@ -99,7 +101,16 @@ export default function App() {
   }, []);
 
   const go = (next: Page) => { setPage(next); window.scrollTo({ top: 0 }); };
-  const writeNow = () => { setPlan(writePlan(planInput)); };
+  const toggleNav = () => setNavHidden(value => { localStorage.setItem('streamline-nav', value ? 'shown' : 'hidden'); return !value; });
+  const writeNow = async () => {
+    if (writing) return;
+    // Remembers earlier ideas, so asking again brings new ones.
+    const used = plan?.titles ?? [];
+    if (!account.signedIn) { setPlan(writeFromLines(planInput, used)); return; }
+    setWriting(true);
+    setPlan(await writeWithAi(planInput, used));
+    setWriting(false);
+  };
   const togglePreviews = () => setPreviewsOn(value => { localStorage.setItem('streamline-previews', value ? 'off' : 'on'); return !value; });
   const toggleTheme = () => setTheme(value => (value === 'dark' ? 'light' : 'dark'));
   const endStream = () => setConfirmation({ title: 'End your stream?', body: 'This stops the broadcast for everyone watching.', action: 'End stream', onConfirm: () => void obs.stopStream() });
@@ -121,12 +132,13 @@ export default function App() {
     (Object.keys(pages) as Page[]).forEach(id => list.push({ id: `page:${id}`, group: 'Go to', label: pages[id].label, blocked: id === page ? 'You are here' : undefined, run: () => go(id) }));
     list.push(
       { id: 'plan', group: 'More', label: 'Write title and description', words: 'generate stream package ai producer', run: () => go('producer') },
+      { id: 'nav', group: 'More', label: navHidden ? 'Show menu' : 'Hide menu', words: 'sidebar full width navigation', run: toggleNav },
       { id: 'theme', group: 'More', label: theme === 'dark' ? 'Use light theme' : 'Use dark theme', words: 'mode appearance', run: toggleTheme },
     );
     if (obs.connected) list.push({ id: 'disconnect', group: 'More', label: 'Disconnect OBS', run: () => (obs.remote ? remote.leave() : void obs.disconnect()) });
     if (account.status === 'guest') list.push({ id: 'signin', group: 'More', label: 'Sign in', words: 'account log in', run: () => setAuthMode('signin') });
     return list;
-  }, [obs, account, remote, page, theme, planInput]);
+  }, [obs, account, remote, page, theme, navHidden]);
 
   const sync = useTwitchSync(account, plan);
   useEffect(() => { if (plan) sessionStorage.setItem('streamline-plan', JSON.stringify(plan)); }, [plan]);
@@ -135,14 +147,14 @@ export default function App() {
   useEffect(() => { if (obs.connected && obs.remote) document.querySelector<HTMLButtonElement>('dialog.obs-dialog [aria-label="Close"]')?.click(); }, [obs.connected, obs.remote]);
 
   const openObs = () => setDialog('obs');
-  return <div className="app" data-theme={theme}>
+  return <div className={`app ${navHidden ? 'nav-hidden' : ''}`} data-theme={theme}>
     <DotField />
     <Sidebar page={page} go={go} account={account} open={navOpen} onClose={() => setNavOpen(false)} onCreateWorkspace={() => setDialog('workspace')} onAuth={() => setAuthMode('signin')} onHelp={() => setDialog('help')} />
     <div className="main">
-      <Topbar page={page} obs={obs} theme={theme} onTheme={toggleTheme} onObs={openObs} onSearch={() => setDialog('palette')} onMenu={() => setNavOpen(true)} />
+      <Topbar navHidden={navHidden} onToggleNav={toggleNav} page={page} obs={obs} theme={theme} onTheme={toggleTheme} onObs={openObs} onSearch={() => setDialog('palette')} onMenu={() => setNavOpen(true)} />
       <main className="page" key={page}>
         {page === 'overview' && <Overview obs={obs} account={account} checks={checks} go={go} onConnect={openObs} onEndStream={endStream} onAuth={() => setAuthMode('signup')} guestNote={guestNote} onDismissGuest={() => { setGuestNote(false); localStorage.setItem('streamline-guest-note', 'hidden'); }} />}
-        {page === 'producer' && <Producer account={account} sync={sync} onConnect={connectFromProducer} onAuth={() => setAuthMode('signin')} input={planInput} setInput={setPlanInput} plan={plan} setPlan={setPlan} onWrite={writeNow} notify={notify} />}
+        {page === 'producer' && <Producer account={account} sync={sync} onConnect={connectFromProducer} onAuth={() => setAuthMode('signin')} input={planInput} setInput={setPlanInput} plan={plan} setPlan={setPlan} writing={writing} onWrite={() => void writeNow()} notify={notify} />}
         {page === 'production' && <Production obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'streamdeck' && <StreamDeck obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'analytics' && <Analytics account={account} obs={obs} onAuth={() => setAuthMode('signin')} />}

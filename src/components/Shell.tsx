@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Clapperboard, Command, LayoutDashboard, LogIn, LogOut, Menu, Moon, Plus, Radio, Search, Settings, Sun, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { Activity, Check, ChevronDown, ChevronRight, CircleHelp, Clapperboard, Command, LayoutDashboard, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Radio, Search, Settings, Sun, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import type { Account } from '../hooks/useAccount';
 import type { Obs } from '../hooks/useObs';
 import type { Page, Theme } from '../types';
+import { Avatar } from './Avatar';
 import { CatBuddy } from './CatBuddy';
 import { Glide } from './ui';
 
@@ -64,7 +65,7 @@ export function Sidebar({ page, go, account, open, onClose, onCreateWorkspace, o
       <div className="sidebar-end">
         <button type="button" className="help" onClick={() => { onClose(); onHelp(); }}><CircleHelp size={18} /><span className="two-line"><strong>Need a hand?</strong><small>How to connect OBS</small></span><ChevronRight size={16} /></button>
         <CatBuddy />
-        <div className="profile"><span className="avatar">{account.user?.name?.[0]?.toUpperCase() || 'G'}</span><span className="two-line"><strong>{account.user?.name ?? 'Guest'}</strong><small>{account.status === 'loading' ? 'Checking' : account.signedIn ? 'Signed in' : 'Not signed in'}</small></span>
+        <div className="profile"><button type="button" className="profile-open" aria-label={account.signedIn ? `${account.user?.name} Edit profile` : 'Guest Not signed in, sign in'} onClick={() => { onClose(); if (account.signedIn) go('settings'); else onAuth(); }}><Avatar name={account.user?.name} image={account.user?.image} /><span className="two-line"><strong>{account.user?.name ?? 'Guest'}</strong><small>{account.status === 'loading' ? 'Checking' : account.signedIn ? 'Edit profile' : 'Not signed in'}</small></span></button>
           {account.signedIn ? <button type="button" className="icon-btn" aria-label="Sign out" title="Sign out" onClick={() => void account.signOut()}><LogOut size={17} /></button> : <button type="button" className="icon-btn" aria-label="Sign in" title="Sign in" onClick={() => { onClose(); onAuth(); }}><LogIn size={17} /></button>}
         </div>
       </div>
@@ -80,10 +81,11 @@ export function obsStatus(obs: Obs): { tone: 'idle' | 'ok' | 'wait' | 'live'; la
 }
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-export function Topbar({ page, obs, theme, onTheme, onObs, onSearch, onMenu }: { page: Page; obs: Obs; theme: Theme; onTheme: () => void; onObs: () => void; onSearch: () => void; onMenu: () => void }) {
+export function Topbar({ page, obs, theme, navHidden, onToggleNav, onTheme, onObs, onSearch, onMenu }: { navHidden: boolean; onToggleNav: () => void; page: Page; obs: Obs; theme: Theme; onTheme: () => void; onObs: () => void; onSearch: () => void; onMenu: () => void }) {
   const status = obsStatus(obs);
   return <header className="topbar">
     <button type="button" className="icon-btn open-nav" aria-label="Open menu" onClick={onMenu}><Menu size={20} /></button>
+    <button type="button" className="icon-btn toggle-nav" aria-label={navHidden ? 'Show menu' : 'Hide menu'} title={navHidden ? 'Show menu' : 'Hide menu'} aria-expanded={!navHidden} onClick={onToggleNav}>{navHidden ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>
     <span className="crumb"><span>Workspace</span><i aria-hidden="true">/</i><b>{pages[page].label}</b></span>
     <button type="button" className="search-btn" aria-label="Search commands" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Search size={17} /><kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd></button>
     <button type="button" className={`pill pill-${status.tone}`} aria-label={`${status.label}. Open OBS connection`} title="OBS connection" onClick={onObs}><i aria-hidden="true" /><span className="wide-only">{status.label}</span><span className="narrow-only">{obs.live ? 'Live' : 'OBS'}</span></button>

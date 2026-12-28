@@ -1,6 +1,6 @@
 
 import { betterAuth } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 
 interface AuthEnv {
   DB: D1Database;
@@ -61,6 +61,29 @@ async function ensurePersonalWorkspace(
   ]);
 }
 
+const MAX_AVATAR_CHARS = 90_000;
+
+/** Profile changes come straight from the browser, so names and pictures are checked here. */
+function checkProfile(data: Record<string, unknown>) {
+  const next = { ...data };
+  if (next.name !== undefined) {
+    const name = typeof next.name === "string" ? next.name.replace(/\s+/g, " ").trim() : "";
+    if ([...name].length < 2 || [...name].length > 40) {
+      throw new APIError("BAD_REQUEST", { message: "A name needs 2 to 40 characters." });
+    }
+    next.name = name;
+  }
+  if (next.image !== undefined && next.image !== null) {
+    const image = String(next.image);
+    const uploaded = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(image) && image.length <= MAX_AVATAR_CHARS;
+    const linked = image.startsWith("https://") && image.length <= 500;
+    if (!uploaded && !linked) {
+      throw new APIError("BAD_REQUEST", { message: "That picture could not be used. Try a different one." });
+    }
+  }
+  return next;
+}
+
 export function createAuthOptions(env: AuthEnv) {
   const googleConfigured = Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -97,6 +120,9 @@ export function createAuthOptions(env: AuthEnv) {
           after: async (user: WorkspaceUser) => {
             await ensurePersonalWorkspace(env.DB, user);
           },
+        },
+        update: {
+          before: async (data: Record<string, unknown>) => ({ data: checkProfile(data) }),
         },
       },
     },

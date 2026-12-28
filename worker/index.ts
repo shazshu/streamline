@@ -2,12 +2,14 @@
 import { createAuth, createAuthOptions } from "./auth";
 import { getMigrations } from "better-auth/db/migration";
 import { RELAY_PROTOCOL, createTicket, readTicket, type ObsRelay } from "./relay";
+import { readBrief, writeStreamCopy } from "./producer";
 
 export { ObsRelay } from "./relay";
 
 interface Env {
   ALLOWED_ORIGINS?: string;
   DB: D1Database;
+  AI: Ai;
   RELAY: DurableObjectNamespace<ObsRelay>;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
@@ -95,6 +97,8 @@ const TWITCH_DISCONNECT_PATH =
   `${API_PREFIX}/integrations/twitch/disconnect`;
 const TWITCH_LIVE_PATH =
   `${API_PREFIX}/integrations/twitch/live`;
+const PRODUCER_PATH = `${API_PREFIX}/producer/write`;
+const AI_WRITES_PER_DAY = 40;
 const REMOTE_TICKET_PATH = `${API_PREFIX}/remote/ticket`;
 const REMOTE_SOCKET_PATH = `${API_PREFIX}/remote/socket`;
 const TWITCH_CHANNEL_PATH =
@@ -1020,6 +1024,28 @@ async function updateTwitchChannel(
   );
 }
 
+/** Writes titles, a description and tags for the stream the person described. */
+async function writeStreamPackage(request: Request, env: Env): Promise<Response> {
+  const requestId = crypto.randomUUID();
+  const user = await getAuthenticatedUser(request, env);
+  if (!user) {
+    return errorResponse("UNAUTHORIZED", "Sign in to write with AI.", 401, requestId);
+  }
+  const brief = readBrief(await request.json().catch(() => null));
+  if (!brief) {
+    return errorResponse("INVALID_BRIEF", "Choose a game and a vibe first.", 400, requestId);
+  }
+  const relay = env.RELAY.get(env.RELAY.idFromName(user.id));
+  if (!await relay.takeAiWrite(AI_WRITES_PER_DAY)) {
+    return errorResponse("AI_LIMIT_REACHED", "You have used today's AI writes. They start again tomorrow.", 429, requestId);
+  }
+  const copy = await writeStreamCopy(env.AI as never, brief);
+  if (!copy) {
+    return errorResponse("AI_UNAVAILABLE", "The AI writer is busy right now.", 503, requestId);
+  }
+  return jsonResponse({ data: copy }, 200, requestId);
+}
+
 /** Gives a signed-in device a pass to join its own account's relay. */
 async function issueRelayTicket(request: Request, env: Env): Promise<Response> {
   const requestId = crypto.randomUUID();
@@ -1673,6 +1699,23 @@ export default {
 
     if (url.pathname === REMOTE_SOCKET_PATH) {
       return openRelaySocket(request, env, requestId);
+    }
+
+    if (url.pathname === PRODUCER_PATH) {
+      if (request.method !== "POST") {
+        return errorResponse("METHOD_NOT_ALLOWED", "Only POST is supported for this endpoint.", 405, requestId, responseOrigin);
+      }
+
+      try {
+        const response = await writeStreamPackage(request, env);
+        if (!responseOrigin) return response;
+        const headers = new Headers(response.headers);
+        addCorsHeaders(headers, responseOrigin);
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      } catch (error) {
+        console.error("Producer route failed:", error instanceof Error ? error.message : "Unknown error");
+        return errorResponse("PRODUCER_FAILED", "The AI writer could not answer.", 500, requestId, responseOrigin);
+      }
     }
 
     if (url.pathname === REMOTE_TICKET_PATH) {

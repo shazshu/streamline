@@ -22,7 +22,7 @@ export function useTwitchSync(account: Account, plan: Plan | null) {
   const [sync, setSync] = useState<Sync>(() => (sent.saved ? { state: 'saved', saved: sent.saved, error: '' } : idle));
   const busy = useRef(false);
   const ready = account.twitchStatus === 'connected' && account.canEditChannel && Boolean(account.workspaceId);
-  const key = plan && account.workspaceId ? `${account.workspaceId}:${plan.id}:${plan.chosen}` : '';
+  const key = plan && account.workspaceId ? `${account.workspaceId}:${plan.id}:${plan.titles[plan.chosen]}` : '';
 
   function remember(next: Sent) {
     setSent(next);
@@ -30,12 +30,12 @@ export function useTwitchSync(account: Account, plan: Plan | null) {
   }
 
   async function send() {
-    if (!plan || !ready || busy.current) return;
+    if (!plan?.titles[plan.chosen].trim() || !ready || busy.current) return;
     busy.current = true;
     remember({ key, saved: null });
     setSync({ state: 'saving', saved: null, error: '' });
     try {
-      const saved = await account.saveChannel({ title: plan.titles[plan.chosen], category: plan.category, tags: plan.tags });
+      const saved = await account.saveChannel({ title: plan.titles[plan.chosen].trim(), category: plan.category, tags: plan.tags });
       remember({ key, saved });
       setSync({ state: 'saved', saved, error: '' });
     } catch (cause) {

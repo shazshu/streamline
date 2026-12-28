@@ -125,6 +125,13 @@ export function useAccount(notify: Notify, watchTwitch: boolean) {
     return true;
   }
 
+  /** Saves a new username, picture, or both. A null picture removes it. */
+  async function updateProfile(changes: { name?: string; image?: string | null }) {
+    await api('/api/auth/update-user', 'Could not save your profile.', json(changes));
+    setUser(current => (current ? { ...current, ...changes } : current));
+    notify('Profile saved');
+  }
+
   async function signOut() {
     try {
       await api('/api/auth/sign-out', 'Could not sign you out.', json({}));
@@ -205,7 +212,7 @@ export function useAccount(notify: Notify, watchTwitch: boolean) {
   return {
     status, signedIn, user, workspaces, workspaceId, workspace: workspaces.find(item => item.id === workspaceId), workspaceError,
     selectWorkspace: (id: string) => { if (id !== workspaceId) activate(id); }, createWorkspace, reloadWorkspaces: () => loadWorkspaces(),
-    signIn, signUp, signOut,
+    signIn, signUp, signOut, updateProfile,
     twitchStatus, twitch, twitchBusy, twitchError, loadTwitch: () => loadTwitch(), connectTwitch, saveChannel, canEditChannel: Boolean(twitch?.scopes.includes('channel:manage:broadcast')), disconnectTwitch,
     channel, channelStatus, channelError, channelRefreshing, loadChannel: () => loadChannel(),
   };
