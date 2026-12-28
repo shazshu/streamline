@@ -6,6 +6,29 @@ STREAMLINE is a browser-based creator operations dashboard for managing an OBS p
 
 The frontend and API are deployed separately.
 
+## Purpose and vision
+
+Streaming is more than going live. Creators prepare scenes and sources, check audio and output state, manage their channel, monitor a broadcast, and review performance. These activities are commonly split between OBS, a streaming platform dashboard, browser tabs, and utility tools.
+
+STREAMLINE aims to provide one place to manage that workflow:
+
+1. **Prepare:** configure the production environment and prepare stream metadata.
+2. **Connect:** link the local OBS instance and the creator's Twitch account.
+3. **Operate:** monitor broadcast state and issue production commands.
+4. **Understand:** bring channel and production signals into one analytics surface.
+5. **Scale:** support multiple creator workspaces and, eventually, durable stream history and richer team workflows.
+
+Version 0.6.0 implements direct OBS control, remote control through the private device relay, Twitch connectivity and channel updates, live production views, workspaces, and the AI Stream Producer. The longer-term direction, including durable stream history and richer team workflows, remains a roadmap rather than shipped functionality.
+
+
+## The second-screen problem
+
+A streamer should not have to keep moving away from a game to check OBS, change a scene, adjust audio, or manage the broadcast. On a single-monitor setup, switching between a game and OBS can interrupt play and contribute to performance issues on some systems. Even with two monitors, keeping OBS visible and interacting with it can be distracting.
+
+STREAMLINE is being built around a different workflow: keep the game on the main display and use a phone, tablet, or another computer as a companion control surface. The creator can check stream readiness, see production status, and trigger supported OBS actions from that separate device. This gives creators without a second monitor another way to access their production controls.
+
+Remote control is implemented through a private relay between devices signed in to the same account. The computer connected to OBS must keep STREAMLINE open, remain connected to OBS, and have device sharing enabled in Settings. The relay forwards supported commands; it is not a hardware control surface or a general-purpose tunnel. See [Remote control from another device](#remote-control-from-another-device).
+
 - **Production frontend:** https://streamline-9lo.pages.dev
 - **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
 - **Repository:** https://github.com/shazshu/streamline
@@ -13,6 +36,8 @@ The frontend and API are deployed separately.
 
 ## Contents
 
+- [Purpose and vision](#purpose-and-vision)
+- [The second-screen problem](#the-second-screen-problem)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Technology](#technology)
