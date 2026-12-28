@@ -56,7 +56,7 @@ The remote-device experience is a product goal, not a currently completed capabi
 
 ### Overview
 
-The Overview dashboard summarizes the current OBS connection and production state. It includes connection status and endpoint, stream output status, output FPS and dropped-frame values when available, recording state, a production status panel, quick links, and a stream-readiness checklist.
+The Overview dashboard shows stream, frame rate, dropped-frame and recording state, a live picture of the scene on program with stream and record controls, the OBS connection, links to the production tools, and a readiness checklist read from real state. Stream figures are sampled from OBS every two seconds. Scene pictures use the OBS `GetSourceScreenshot` request and can be turned off in Settings.
 
 This is a live view of the current browser's OBS connection, not a historical reporting dashboard.
 
@@ -470,7 +470,7 @@ A frontend deployment does not deploy the Worker, and a Worker deployment does n
 8. **Safari cross-site session behavior may vary.** The Pages and Worker URLs are on different sites, and browser privacy protections can interfere with cross-site cookies and session restoration.
 9. **Production email delivery is not configured.** The Better Auth verification callback logs a verification URL in local development and warns that production delivery is not configured. Email/password auth is enabled with requireEmailVerification set to false.
 10. **Google authentication is conditional.** It is registered only when both Google OAuth credentials are present.
-11. **OBS stats are incomplete for analytics.** FPS and skipped-frame values are surfaced in parts of the UI; bitrate and durable session duration/history are not fully implemented.
+11. **OBS stats are live only.** FPS, dropped frames, bitrate and time live are sampled while OBS is connected. They are not stored, so there is no session history.
 12. **OBS logic overlaps.** src/services/obsService.ts is a reusable abstraction, while src/App.tsx also has its own OBS client/state flow. Inspect the active app path before changing behavior.
 
 ## Security considerations
@@ -494,12 +494,19 @@ streamline/
 │   └── 0002_better_auth.sql   # Better Auth schema additions
 ├── public/                    # Static public assets
 ├── src/
-│   ├── App.tsx                # Main UI and client workflows
+│   ├── App.tsx                # App shell, dialogs and command list
+│   ├── components/            # Shared UI, sidebar, command palette, dot background
+│   ├── hooks/
+│   │   ├── useAccount.ts      # Session, workspaces and Twitch
+│   │   └── useObs.ts          # OBS connection, state, sampling and commands
+│   ├── lib/                   # API helper, readiness checks and stream templates
+│   ├── pages/                 # One file per page
 │   ├── main.tsx               # React entry point
 │   ├── obsTest.tsx            # OBS test UI/module
 │   ├── services/
-│   │   └── obsService.ts      # Reusable OBS WebSocket abstraction
-│   └── styles.css             # Application styling
+│   │   └── obsService.ts      # OBS abstraction used by the OBS test page
+│   ├── styles.css             # Design tokens and all styling
+│   └── types.ts               # Shared types
 ├── worker/
 │   ├── auth.ts                # Better Auth configuration and workspace hooks
 │   ├── index.ts               # Worker API, Twitch OAuth and workspace routes
