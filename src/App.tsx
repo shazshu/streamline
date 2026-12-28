@@ -35,7 +35,7 @@ const twitchResults: Record<string, { message: string; tone: 'ok' | 'error' }> =
 function loadPlan(): Plan | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem('streamline-plan') || 'null');
-    return saved && Array.isArray(saved.titles) && saved.titles[saved.chosen] && typeof saved.category === 'string' && typeof saved.workspace === 'string' && Array.isArray(saved.tags) ? saved : null;
+    return saved && Array.isArray(saved.titles) && saved.titles[saved.chosen] && typeof saved.category === 'string' && Array.isArray(saved.tags) ? saved : null;
   } catch {
     return null;
   }
@@ -99,7 +99,7 @@ export default function App() {
   }, []);
 
   const go = (next: Page) => { setPage(next); window.scrollTo({ top: 0 }); };
-  const writeNow = () => { setPlan(writePlan(planInput, account.workspaceId)); };
+  const writeNow = () => { setPlan(writePlan(planInput)); };
   const togglePreviews = () => setPreviewsOn(value => { localStorage.setItem('streamline-previews', value ? 'off' : 'on'); return !value; });
   const toggleTheme = () => setTheme(value => (value === 'dark' ? 'light' : 'dark'));
   const endStream = () => setConfirmation({ title: 'End your stream?', body: 'This stops the broadcast for everyone watching.', action: 'End stream', onConfirm: () => void obs.stopStream() });

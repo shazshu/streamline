@@ -2,16 +2,15 @@ export const games = ['PUBG: BATTLEGROUNDS', 'EA SPORTS FC 26', 'FORTNITE', 'AMN
 export const vibes = ['Competitive but entertaining', 'Relaxed and community focused', 'High energy and chaotic', 'Challenge run / achievement hunt'];
 
 export type PlanInput = { game: string; custom: string; vibe: string; notes: string };
-export type Plan = { workspace: string; category: string; titles: string[]; chosen: number; description: string; tags: string[]; id: number };
+export type Plan = { category: string; titles: string[]; chosen: number; description: string; tags: string[]; id: number };
 
 /** Local templates only: no AI service is called. */
-export function writePlan({ game, custom, vibe, notes }: PlanInput, workspace: string): Plan {
+export function writePlan({ game, custom, vibe, notes }: PlanInput): Plan {
   const name = game === 'OTHER' ? custom.trim() : game;
   const short = name.replace(': BATTLEGROUNDS', '').replace('EA SPORTS ', '');
   // Twitch tags allow letters and numbers only, up to 25 characters.
   const tag = short.replace(/[^\p{L}\p{N}]/gu, '');
   return {
-    workspace,
     category: name,
     titles: [
       `${short} LIVE | ${vibe.includes('Competitive') ? 'Road to the top' : 'Good games, good vibes'} | Come hang out`,

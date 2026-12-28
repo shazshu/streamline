@@ -4,7 +4,7 @@ import type { Account } from '../hooks/useAccount';
 import type { TwitchSync } from '../hooks/useTwitchSync';
 import { games, vibes, type Plan, type PlanInput } from '../lib/plan';
 import type { Notify } from '../types';
-import { Empty, Heading, Panel, Switch } from '../components/Frame';
+import { Empty, Heading, Panel } from '../components/Frame';
 import { CopyButton, PrimaryButton } from '../components/ui';
 
 /** Says plainly what Twitch shows right now, and what to do when it cannot be changed. */
@@ -13,13 +13,13 @@ function TwitchStatus({ account, sync, onConnect, onAuth, hasPlan }: { account: 
   const loading = account.status === 'loading' || (account.signedIn && account.twitchStatus === 'loading');
   const needsPermission = connected && (!account.canEditChannel || sync.state === 'permission');
   let tone = '';
-  let title = 'Send this to Twitch';
-  let text = 'Your title, category and tags go straight to your channel when you generate.';
+  let title = 'Send it to Twitch';
+  let text = 'Generate a package first. Nothing changes on Twitch until you send it.';
   let action = null;
   if (loading) { title = 'Checking Twitch'; text = 'This takes a moment.'; }
-  else if (!account.signedIn) { text = 'Sign in and connect Twitch, and your title is set for you.'; action = <button type="button" className="btn" onClick={onAuth}>Sign in</button>; }
+  else if (!account.signedIn) { text = 'Sign in and connect Twitch to set your stream title from here.'; action = <button type="button" className="btn" onClick={onAuth}>Sign in</button>; }
   else if (account.twitchStatus === 'error') { title = 'Twitch did not load'; text = account.twitchError; action = <button type="button" className="btn" onClick={() => void account.loadTwitch()}>Try again</button>; }
-  else if (!connected) { text = 'Connect Twitch, and your title is set for you.'; action = <button type="button" className="btn" disabled={account.twitchBusy} onClick={onConnect}>Connect Twitch</button>; }
+  else if (!connected) { text = 'Connect Twitch to set your stream title from here.'; action = <button type="button" className="btn" disabled={account.twitchBusy} onClick={onConnect}>Connect Twitch</button>; }
   else if (needsPermission) { title = 'Allow title changes'; text = account.twitchError || 'Twitch asks you to approve this once. STREAMLINE can then set your title, category and tags.'; action = <button type="button" className="btn" disabled={account.twitchBusy} onClick={onConnect}>{account.twitchBusy ? 'Opening Twitch' : 'Allow on Twitch'}</button>; }
   else if (sync.state === 'saving') { title = 'Updating Twitch'; text = 'Sending your title, category and tags.'; }
   else if (sync.state === 'error') { tone = 'is-error'; title = 'Twitch was not updated'; text = sync.error; action = <button type="button" className="btn" onClick={sync.send}>Try again</button>; }
@@ -27,7 +27,7 @@ function TwitchStatus({ account, sync, onConnect, onAuth, hasPlan }: { account: 
     tone = 'is-done';
     title = 'Twitch is updated';
     text = sync.saved.categoryFound === false ? `Title and tags are set. Twitch has no category with that name, so it stays on ${sync.saved.category || 'none'}.` : `Your next stream uses this title in ${sync.saved.category || 'no category'}.`;
-  } else if (hasPlan) { title = 'Not on Twitch yet'; text = 'Send it when you are happy with it.'; action = <button type="button" className="btn" onClick={sync.send}>Update Twitch</button>; }
+  } else if (hasPlan) { title = 'Not on Twitch yet'; text = 'Pick a title, then send it with the category and tags.'; action = <button type="button" className="btn btn-primary" onClick={sync.send}>Update Twitch</button>; }
   return <div className={`sync ${tone}`} role="status">
     <span className="tile">{tone === 'is-done' ? <Check size={18} /> : <Twitch size={18} className={sync.state === 'saving' ? 'i-pulse' : ''} />}</span>
     <span><strong>{title}</strong><small>{text}</small></span>{action}
@@ -45,8 +45,7 @@ export function Producer({ account, sync, onConnect, onAuth, input, setInput, pl
         <label className="field"><span>Stream vibe</span><select value={input.vibe} onChange={event => setInput({ ...input, vibe: event.target.value })}>{vibes.map(vibe => <option key={vibe}>{vibe}</option>)}</select></label>
         <label className="field"><span>What is happening on stream?</span><textarea rows={5} value={input.notes} onChange={event => setInput({ ...input, notes: event.target.value })} /><small>Your plan, a challenge, or anything viewers should know.</small></label>
         <PrimaryButton type="submit" label={plan ? 'Generate again' : 'Generate stream package'} icon={<Sparkles size={17} />} />
-        {sync.ready && <Switch label="Update Twitch automatically" detail={sync.auto ? 'Generating changes your channel straight away' : 'You choose when to send it'} on={sync.auto} onChange={() => sync.setAuto(!sync.auto)} />}
-        <p className="note"><ShieldCheck size={17} /><span>Written from templates in your browser. No AI service is used. Only the title, category and tags go to Twitch.</span></p>
+        <p className="note"><ShieldCheck size={17} /><span>Written from templates in your browser. No AI service is used. Nothing goes to Twitch until you send it.</span></p>
       </form></Panel>
       <Panel title="Your stream package" className="package" action={plan ? <CopyButton value={`${title}\n\n${plan.description}`} label="Copy title and description" notify={notify}>Copy all</CopyButton> : undefined}>
         <TwitchStatus account={account} sync={sync} onConnect={onConnect} onAuth={onAuth} hasPlan={Boolean(plan)} />

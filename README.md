@@ -64,7 +64,7 @@ This is a live view of the current browser's OBS connection, not a historical re
 
 The producer accepts a game/category, a stream vibe, and notes about the planned stream. It generates a title and description using local deterministic rules and templates.
 
-When Twitch is connected, generating a package also writes the title, category and tags to the channel through `PATCH /api/v1/integrations/twitch/channel`. OBS itself stores none of these; they belong to Twitch. This needs the `channel:manage:broadcast` permission, so accounts connected before it was requested must approve once more. Automatic updates can be turned off on the page.
+When Twitch is connected, the Update Twitch button writes the chosen title, category and tags to the channel through `PATCH /api/v1/integrations/twitch/channel`. OBS itself stores none of these; they belong to Twitch. This needs the `channel:manage:broadcast` permission, so accounts connected before it was requested must approve once more. Nothing is sent until the button is pressed.
 
 **This is not currently generative AI.** No model inference service or external AI provider is called by this feature. The product-facing label describes the intended workflow, while the current implementation is a local rules/template engine.
 
