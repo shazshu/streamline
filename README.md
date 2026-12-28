@@ -2,344 +2,250 @@
 
 **Creator Operations Command Centre**
 
-STREAMLINE is a browser-based creator operations command centre designed to let streamers manage their production without constantly switching away from the game they are playing. It brings OBS controls, Twitch connectivity, channel status, stream preparation utilities, and workspace settings into one responsive dashboard. Streamline turns a phone or tablet into a second-screen control surface, letting creators monitor and control their stream while keeping their main display focused on the game, without needing a second monitor or dedicated control hardware.
+STREAMLINE is a browser-based creator operations dashboard for managing an OBS production setup and a Twitch channel. It includes direct OBS controls, account and workspace management, Twitch connectivity, an AI stream producer, live channel information, and a remote control relay for a user's own devices.
 
-The current repository is an evolving **v0.6.0 foundation**, not a finished SaaS platform. Direct browser-to-OBS control is implemented for supported local setups. A phone, tablet or second computer signed in to the same account can control it through a private relay. The frontend and API are deployed separately.
+The frontend and API are deployed separately.
 
 - **Production frontend:** https://streamline-9lo.pages.dev
 - **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
 - **Repository:** https://github.com/shazshu/streamline
+- **Version:** 0.6.0
 
 ## Contents
 
-- [Purpose and vision](#purpose-and-vision)
-- [The second-screen problem](#the-second-screen-problem)
-- [Product features](#product-features)
-- [Implementation status](#implementation-status)
+- [Features](#features)
 - [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [OBS integration](#obs-integration)
-- [Twitch integration](#twitch-integration)
-- [Authentication and workspaces](#authentication-and-workspaces)
+- [Technology](#technology)
+- [OBS](#obs)
+- [Twitch](#twitch)
+- [Accounts and profiles](#accounts-and-profiles)
 - [API routes](#api-routes)
-- [Data model](#data-model)
+- [Cloudflare configuration](#cloudflare-configuration)
 - [Local development](#local-development)
-- [Configuration](#configuration)
 - [Deployment](#deployment)
-- [Known limitations](#known-limitations)
-- [Security](#security)
+- [Data and migrations](#data-and-migrations)
+- [Security and limitations](#security-and-limitations)
 - [Repository structure](#repository-structure)
 
-## Purpose and vision
+## Features
 
-Streaming is more than going live. Creators prepare scenes and sources, check audio and output state, manage their channel, monitor a broadcast, and review performance. These activities are commonly split between OBS, a streaming platform dashboard, browser tabs, and utility tools.
+### OBS production controls
 
-STREAMLINE aims to provide one place to manage that workflow:
+When connected to OBS over obs-websocket-js v5, STREAMLINE can read the current scene and output state, switch scenes, inspect scene sources, change source visibility and lock state, manage audio mute and volume, start and stop streaming and recording, and save a replay when the replay buffer is available.
 
-1. **Prepare:** configure the production environment and prepare stream metadata.
-2. **Connect:** link the local OBS instance and the creator's Twitch account.
-3. **Operate:** monitor broadcast state and issue production commands.
-4. **Understand:** bring channel and production signals into one analytics surface.
-5. **Scale:** support multiple creator workspaces and, eventually, durable stream history and richer team workflows.
+The browser connects to OBS directly. These OBS commands do not pass through the Cloudflare API Worker.
 
-The current code implements meaningful parts of this direction. The roadmap and database foundations should not be mistaken for shipped functionality.
+### Remote control from another device
 
-## The second-screen problem
+A signed-in user can use a phone, tablet, or another computer to control OBS through a private relay. The computer running OBS stays open in STREAMLINE and maintains the local OBS connection. It joins the account's Durable Object relay as the host. Other signed-in devices join as remotes.
 
-A streamer should not have to keep moving away from a game to check OBS, change a scene, adjust audio, or manage the broadcast. On a single-monitor setup, switching between a game and OBS can interrupt play and contribute to performance issues on some systems. Even with two monitors, keeping OBS visible and interacting with it can be distracting.
+A remote device requests a short-lived ticket from `POST /api/v1/remote/ticket` and then opens `GET /api/v1/remote/socket` as a WebSocket. Tickets expire after one minute. The relay forwards a fixed set of supported OBS commands and events; it does not store messages. The OBS computer must remain connected and sharing must be enabled in Settings.
 
-STREAMLINE is being built around a different workflow: keep the game on the main display and use a phone or iPad as a companion control surface. The creator should be able to check stream readiness, see production status, and trigger OBS actions from that separate device. This also gives creators without a second monitor another way to access their production controls.
-
-The remote-device experience works through a private relay between devices signed in to the same account. See [Mobile remote control](#mobile-remote-control-and-an-accessible-control-surface).
-
-## Product features
-
-### Overview
-
-The Overview dashboard shows stream, frame rate, dropped-frame and recording state, a live picture of the scene on program with stream and record controls, the OBS connection, links to the production tools, and a readiness checklist read from real state. Stream figures are sampled from OBS every two seconds. Scene pictures use the OBS `GetSourceScreenshot` request and can be turned off in Settings.
-
-This is a live view of the current browser's OBS connection, not a historical reporting dashboard.
+This is software-based remote control. There is no Elgato device or hardware SDK integration, and there is no complete macro system.
 
 ### AI Stream Producer
 
-The producer accepts a game/category, a stream vibe, and notes about the planned stream. For signed-in users it returns five titles, a description and tags written by Cloudflare Workers AI through `POST /api/v1/producer/write` (see `worker/producer.ts`). Each account gets 40 AI writes per day.
+The AI Stream Producer is available to signed-in users. It sends a game or category, one of nine vibes, notes, and recently used titles to the Worker at `POST /api/v1/producer/write`. Cloudflare Workers AI attempts these models in order:
 
-When Twitch is connected, the Update Twitch button writes the chosen title, category and tags to the channel through `PATCH /api/v1/integrations/twitch/channel`. OBS itself stores none of these; they belong to Twitch. This needs the `channel:manage:broadcast` permission, so accounts connected before it was requested must approve once more. Nothing is sent until the button is pressed.
+1. `@cf/openai/gpt-oss-120b`
+2. `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
 
-The Worker needs the `AI` binding in `wrangler.jsonc`. It tries `gpt-oss-120b` first and `llama-3.3-70b` second. Guests, and anyone whose request fails or passes the daily limit, get ready-made lines from `src/lib/plan.ts`, and the page says so.
+A successful response can provide up to five title choices, a description, and tags. The selected title can be edited before it is used. The account limit is 40 AI writes per UTC day. The limit is tracked by the account's relay Durable Object.
 
-### Production
+Guests do not call the AI endpoint. Guests, requests that fail, and requests over the daily limit use ready-made lines from `src/lib/plan.ts`. Signed-in users are shown a notice when ready-made lines are used. The producer does not publish anything to Twitch by itself.
 
-With an active OBS connection, the application can:
+### Twitch channel update
 
-- List program scenes and identify the current program scene.
-- Switch the current program scene.
-- List scene sources/items.
-- Enable or disable source visibility.
-- Lock or unlock scene items.
-- Discover audio inputs and read mute/volume state.
-- Change audio mute and volume.
-- Start and stop stream output.
-- Start and stop local recording.
-- Read replay-buffer state and request a replay save when supported by OBS.
+The producer's **Update Twitch** action sends the selected title, category, and tags to Twitch only after the user presses the button. There is no automatic channel update when a package is generated or edited. The Worker requires the `channel:manage:broadcast` Twitch permission.
 
-These commands are sent from the browser directly to the connected OBS instance. They do not pass through the Cloudflare Worker.
+### User profile
 
-### Mobile remote control and an accessible control surface
+Signed-in users can change the profile name shown as **Username** in Settings and add or remove a profile picture. The name is checked by the Worker and must contain 2 to 40 characters. The browser crops the selected picture to a centred 256 by 256 pixel square and compresses it before sending it to Better Auth. The profile data is stored with the user record.
 
-STREAMLINE is being designed to let creators use an iPad or smartphone as a remote control surface for OBS. The intended workflow is to keep the game on the main display while using a separate mobile device to switch scenes, manage audio, monitor stream status, and control production without repeatedly moving away from the game. It also gives creators who do not own a second monitor another way to access their streaming controls.
+The code stores this value as the Better Auth user name, mapped to the database's `display_name` field. It is a profile name, not a separate unique public handle.
 
-Dedicated streaming control hardware can be useful, but it is an additional purchase that not every creator can justify. STREAMLINE aims to make common production controls available through devices many creators already own, reducing the need to buy dedicated hardware for everyday actions.
+### Hideable navigation
 
-**Implementation status:** Remote control works between devices signed in to the same account. The computer that runs OBS keeps STREAMLINE open and connected to OBS. It joins a private relay on the Worker (`worker/relay.ts`, one Durable Object per account), and phones, tablets or other computers send their controls through it. No extra software is installed and nothing is stored.
+On screens wider than 900 pixels, the top bar can hide or show the left navigation. The choice is stored in browser local storage under `streamline-nav`. The Stream Deck layout becomes more compact while the navigation is hidden. On smaller screens, the mobile navigation is used instead.
 
-- A device gets a signed pass that lasts one minute from `POST /api/v1/remote/ticket`, then opens `GET /api/v1/remote/socket`.
-- The computer only carries out a fixed list of OBS requests (`src/lib/relay.ts`), so another device cannot read files or change OBS settings.
-- Sharing can be turned off on the computer in Settings.
-- If the STREAMLINE tab on the computer is closed or put to sleep by the browser, other devices lose OBS until it is open again.
+### Animated cat
 
-Dedicated hardware integration, customizable physical keys, and a complete macro ecosystem are not implemented.
+The cat in the interface can walk, sit, blink, follow the pointer with its eyes, sleep after being left alone, and jump when clicked. It stops moving when the operating system's reduced-motion preference is enabled. Its animation also pauses when it is not visible or the browser tab is hidden.
 
-### Analytics
+### Overview and Analytics
 
-The Analytics section combines information currently available from the Twitch and OBS integrations:
+Overview reflects the current browser's OBS connection and live production state. Analytics displays current information available from Twitch and OBS. Twitch live data refreshes while the Analytics page is active and the account is signed in and connected.
 
-- Twitch channel identity and current broadcast state.
-- Current Twitch viewer count and broadcast metadata when live.
-- OBS output FPS and local production status when OBS is connected.
+These are live/current views. The presence of stream session and metric tables does not mean a complete historical analytics pipeline is implemented.
 
-The frontend refreshes Twitch live data every 60 seconds while the Analytics page is active, the user is authenticated, and Twitch is connected. This is current/live status, not a persisted time-series analytics product. Historical charts and a complete stream-session reporting pipeline are not implemented end to end.
+### Workspaces and guest use
 
-### Settings
-
-Settings provides account/workspace context and Twitch connection management. It displays Twitch connection state and connected account details, and exposes connect, refresh, and disconnect actions. It also shows product/version and data-mode information.
-
-Guest use is supported. Guest preferences are browser-local. Authenticated workspace and Twitch integration data use the Worker and D1.
-
-## Implementation status
-
-| Capability | Status | Notes |
-|---|---|---|
-| Responsive dashboard and navigation | Implemented | React UI, dark/light theme state, mobile navigation. |
-| Overview dashboard | Implemented | Reflects current local OBS state. |
-| Stream metadata helper | Implemented | Workers AI when signed in, ready-made local lines otherwise. |
-| OBS WebSocket connection | Implemented for direct browser-to-OBS use | Uses obs-websocket-js v5. |
-| OBS scenes and sources | Implemented | Scene switching, source visibility and lock state. |
-| OBS audio controls | Implemented in the current application | Input discovery, mute and volume controls. |
-| OBS stream/record controls | Implemented | Commands sent to connected OBS. |
-| Twitch OAuth | Implemented | Worker handles authorization and token storage. |
-| Twitch connection status | Implemented | Workspace-scoped endpoint. |
-| Twitch live channel data | Implemented | Current profile and stream data from Twitch Helix. |
-| Email/password authentication | Implemented | Better Auth served by the Worker. |
-| Google sign-in | Conditional | Enabled only when both Google OAuth credentials are configured. |
-| Personal workspace provisioning | Implemented | Created on sign-up and ensured on email sign-in. |
-| Additional workspaces | Implemented | Authenticated users can create and select workspaces. |
-| Historical stream analytics | Schema foundation only | Tables exist; complete collection/reporting is not implemented. |
-| Mobile/tablet remote OBS control | Implemented | Through the account's private relay while STREAMLINE is open on the OBS computer. |
-| Affordable software control surface | Product direction | Aims to make common OBS controls accessible without requiring dedicated control hardware. |
-| Stream Deck hardware integration | Not implemented | No Elgato hardware or SDK integration is established. |
-| Secure remote OBS relay | Implemented | One Durable Object per account; signed one-minute passes; fixed list of OBS requests. |
-| Cross-device preference sync | Partial | Account/workspace data exists; many preferences remain local. |
-| Generative AI provider | Implemented | Cloudflare Workers AI, used for stream titles, descriptions and tags. |
-| User profile | Implemented | Username and picture. Pictures are cropped to 256 px in the browser and stored with the user. |
+Guests can use local parts of the interface. Guest preferences are stored in the browser. Signed-in users receive a personal workspace and can create and select additional workspaces. Workspace-scoped API operations check membership on the Worker.
 
 ## Architecture
 
-The system has two independently deployed parts: a static frontend and an API Worker.
+STREAMLINE has a static frontend and a separately deployed API Worker.
 
-~~~text
-                       Creator's browser
-                              |
-                  Cloudflare Pages (HTTPS)
-                  React + Vite application
-                     /               \
-                    /                 \
-          Local OBS WebSocket      HTTPS API requests
-          ws://host:4455                 |
-               |                Cloudflare Worker
-          OBS Studio             /      |       \
-                            Better Auth D1    Twitch API
-                             sessions data   OAuth/Helix
-~~~
+```text
+Browser
+  |
+  +-- Cloudflare Pages: React + Vite frontend
+  |     |
+  |     +-- OBS WebSocket (direct connection from the browser)
+  |     |
+  |     +-- HTTPS requests
+  |             |
+  |        Cloudflare Worker
+  |          |-- Better Auth
+  |          |-- D1 database (DB)
+  |          |-- Workers AI (AI)
+  |          |-- Durable Object namespace (RELAY)
+  |          +-- Twitch OAuth and Twitch Helix API
+  |
+  +-- Remote browser devices connect to the account relay
+```
 
 ### Frontend
 
-The Vite-built React application is hosted as a static site on Cloudflare Pages. It owns the UI, browser-local preferences, and direct OBS WebSocket client.
-
-The API base URL is read from VITE_API_URL. If unset, the current code falls back to http://localhost:8787, which is intended for local development rather than production.
+The React 18 and TypeScript application is built with Vite 6 and hosted on Cloudflare Pages. The frontend API base URL is configured with `VITE_API_URL`. The API helper contains a development fallback to `http://localhost:8787`; published builds use the configured production Worker URL.
 
 ### API Worker
 
-The Cloudflare Worker is configured in wrangler.jsonc. It handles Better Auth requests, workspace operations, Twitch OAuth, Twitch connection status, Twitch live data, disconnect/revocation, CORS, and health checks.
+The Worker entry point is `worker/index.ts`. It handles Better Auth, workspace operations, profile validation through Better Auth hooks, Twitch OAuth and channel operations, AI stream copy generation, remote relay tickets and WebSocket connections, CORS, and health checks.
 
-### Database
+### Cloudflare bindings
 
-Cloudflare D1 is bound to the Worker as DB. It stores account/workspace records, provider connection metadata, OAuth state, and the schema foundation for stream sessions and metrics. Twitch provider tokens are encrypted by the application before storage.
+The current `wrangler.jsonc` configures three bindings:
 
-### Current and intended connection models
-
-Today, OBS is a local desktop application and the browser creates a WebSocket connection directly to it. The OBS password is not sent to the Streamline Worker. This keeps local production traffic separate from account and Twitch API traffic.
-
-A phone or tablet does not connect to OBS directly. The computer keeps the local connection and shares it through the account's relay, so home network and mixed-content rules do not apply.
-
-A hosted HTTPS frontend connecting directly to a LAN `ws://` address is still blocked by browsers. Use the relay for other devices.
-
-## Technology stack
-
-| Layer | Technology | Responsibility |
+| Binding | Cloudflare service | Purpose |
 |---|---|---|
-| Frontend | React 18 | UI and application state. |
-| Language | TypeScript | Frontend and Worker implementation. |
-| Build tooling | Vite 6 | Development server and production build. |
-| Icons | lucide-react | Interface iconography. |
-| OBS client | obs-websocket-js v5 | Browser-to-OBS WebSocket client. |
-| API runtime | Cloudflare Workers | Server-side HTTP API and OAuth handling. |
-| Worker tooling | Wrangler 4 | Local Worker development and deployment. |
-| Database | Cloudflare D1 | SQLite-compatible persistence. |
-| Authentication | Better Auth | Email/password sessions and optional Google provider. |
-| Streaming platform | Twitch OAuth 2.0 and Twitch Helix | Account authorization, profile and live stream data. |
-| Cryptography | Web Crypto API | AES-GCM token encryption and SHA-256 state hashing. |
-| Hosting | Cloudflare Pages | Static frontend hosting. |
+| `DB` | D1 | Users, workspaces, membership, connected accounts, OAuth state, settings, and Better Auth data. |
+| `AI` | Workers AI | Generate stream titles, descriptions, and tags. |
+| `RELAY` | Durable Objects | Per-account remote OBS relay and daily AI write counter. |
 
-Dependency versions and scripts are defined in package.json.
+The Durable Object class is `ObsRelay`, implemented in `worker/relay.ts`. Wrangler's migration tag is `v1`.
 
-## OBS integration
+## Technology
 
-### Connection model
+| Area | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite 6 |
+| UI icons | lucide-react |
+| OBS | obs-websocket-js v5 |
+| API runtime | Cloudflare Workers |
+| Worker tooling | Wrangler 4 |
+| Database | Cloudflare D1 |
+| Durable coordination | Cloudflare Durable Objects |
+| AI | Cloudflare Workers AI |
+| Authentication | Better Auth |
+| Streaming platform | Twitch OAuth 2.0 and Twitch Helix |
+| Hosting | Cloudflare Pages |
+| Token encryption | Web Crypto API, AES-GCM |
 
-The frontend imports obs-websocket-js and creates an OBS WebSocket client in the browser. The default endpoint is:
+Dependency versions and npm scripts are defined in `package.json`.
 
-~~~text
-ws://127.0.0.1:4455
-~~~
+## OBS
 
-This works when the browser and OBS run on the same computer and OBS WebSocket is listening on its default port. For another device, the address must use the computer's reachable LAN address, subject to network and browser security restrictions.
-
-### OBS setup
+### Connect OBS
 
 1. Open OBS Studio.
 2. Open **Tools → WebSocket Server Settings**.
-3. Enable the WebSocket server.
-4. Confirm the configured port, commonly 4455.
-5. Keep authentication enabled and set a password.
-6. Enter the WebSocket address and password in STREAMLINE.
-7. Connect.
+3. Enable the WebSocket server and confirm its port. OBS commonly uses port 4455.
+4. Keep authentication enabled and set a password.
+5. In STREAMLINE, enter the OBS WebSocket address and password, then connect.
 
-Do not expose the OBS WebSocket port directly to the public internet.
+The default local address is `ws://127.0.0.1:4455`. The OBS password is held in frontend memory for the active connection and is not sent to the Worker or saved in local storage.
 
-### Connection lifecycle
+Do not expose the OBS WebSocket port directly to the public internet. A hosted HTTPS page may not be able to connect directly to a LAN `ws://` address because of browser security restrictions. Use the remote relay for other devices.
 
-The current main application:
+### Remote control
 
-1. Sets the state to connecting.
-2. Creates an OBSWebSocket client.
-3. Calls connect(address, password, { rpcVersion: 1 }).
-4. Requests the scene list, stream status, recording status and OBS stats.
-5. Reads replay-buffer status when available.
-6. Reads scene items and audio input state.
-7. Updates application state and marks the connection connected.
-8. Subscribes to OBS events for scene changes, stream/record state, stats, source visibility/lock changes, and audio changes.
+Keep STREAMLINE open on the computer connected to OBS. Sign in on each device with the same account. Enable **Control from other devices** in Settings on the OBS computer. If that browser tab closes, sleeps, or loses its OBS connection, remote controls stop working until it reconnects.
 
-The OBS endpoint is saved in browser localStorage under streamline-obs-host. A reconnect preference is also stored. The OBS password is deliberately not persisted; it is held in application memory and must be entered again after a reload.
+## Twitch
 
-### Important limitation
+Twitch is connected through the Worker. The browser does not receive the Twitch client secret.
 
-The current connection flow does not apply a robust application-level timeout around the initial WebSocket handshake and initialization requests. If a browser cannot complete the connection, the interface can remain in the connecting state.
+The Worker creates and stores a hashed, short-lived OAuth state, redirects the user to Twitch, handles the callback, validates the token, retrieves the channel profile, and encrypts access and refresh tokens before storing them in D1. OAuth state expires after 10 minutes.
 
-`127.0.0.1` always means the device the page is open on. On an iPad it points at the iPad, not at the computer running OBS. Use the relay for other devices.
+The channel update endpoint needs the `channel:manage:broadcast` permission. If an existing Twitch connection does not have that permission, reconnect and approve the updated permission request.
 
-The repository also contains src/services/obsService.ts as a reusable OBS service abstraction. The main application has its own OBS client/state flow in src/App.tsx. Do not assume every operation in the service abstraction is the active UI call path; inspect the current application before modifying OBS behavior.
+The current integration covers account connection, status, current live channel information, channel title/category/tag updates, and disconnect. It does not implement Twitch chat, moderation, follower/subscriber reporting, or historical Twitch analytics.
 
-## Twitch integration
+## Accounts and profiles
 
-### Authorization flow
+Better Auth is configured in `worker/auth.ts` and served under `/api/auth`.
 
-Twitch is connected through the Cloudflare Worker. The browser does not receive the Twitch client secret.
+The current account features include:
 
-1. The authenticated frontend requests the Worker Twitch connect endpoint.
-2. The Worker validates the Streamline session and resolves the active workspace.
-3. The Worker generates a cryptographically random OAuth state value.
-4. The Worker stores a SHA-256 hash of the state with the user, workspace, redirect URI and expiry.
-5. The Worker returns an authorization URL for the browser to open at Twitch.
-6. Twitch redirects the authorization code and state to the configured Worker callback.
-7. The Worker validates and consumes the state, exchanges the code for tokens, validates the token, and retrieves the Twitch profile.
-8. Access and refresh tokens are encrypted before being stored in D1.
-9. The frontend returns to STREAMLINE and refreshes connection status for the active workspace.
-
-OAuth state expires after 10 minutes. The callback URL must exactly match the URL registered in the Twitch Developer Console.
-
-### Token security and refresh
-
-The Worker uses AES-GCM through Web Crypto. The encryption key is a 32-byte key represented as 64 hexadecimal characters and supplied as the Worker secret TWITCH_TOKEN_ENCRYPTION_KEY. D1 stores ciphertext rather than plaintext provider tokens.
-
-When an access token is expired or within 60 seconds of expiry, the Worker attempts to refresh it using the encrypted refresh token and stores the refreshed token material encrypted. The Worker also supports disconnect/revocation.
-
-### Twitch data
-
-The live endpoint retrieves the connected channel profile and current stream information from Twitch Helix. Returned stream fields include title, game/category, viewer count, start time, language, thumbnail URL and mature flag where available.
-
-The current implementation does not provide Twitch chat, follower/subscriber reporting, moderation, channel editing, or historical Twitch analytics.
-
-## Authentication and workspaces
-
-Better Auth is configured in worker/auth.ts and served under /api/auth.
-
-Current behavior includes:
-
-- Email/password sign-up and sign-in.
+- Email and password sign-up and sign-in.
 - Session lookup and sign-out.
 - Optional Google sign-in when both Google OAuth credentials are configured.
-- Secure, HTTP-only cookies configured with SameSite=None and Secure.
-- Automatic personal workspace creation on user creation.
-- A sign-in hook that ensures an existing account also has a personal workspace.
+- Personal workspace creation when an account is created, and a check for existing accounts on email sign-in.
+- Workspace listing, creation, and membership checks.
+- Profile name and picture updates.
 
-Guest use is supported. Guest preferences are browser-local and do not represent a server-backed account session.
+The Better Auth user model maps `name` to `users.display_name` and `image` to `users.avatar_url`. Profile names are checked as 2 to 40 characters. Profile images must be an accepted image data URL or HTTPS URL and are size-limited by the Worker.
 
-Authenticated users can list workspaces and create additional workspaces. Workspace membership is checked by the Worker before workspace-scoped operations. The frontend stores the active workspace ID in localStorage and sends it in the X-Workspace-Id header for relevant integration requests.
-
-The frontend and API production URLs are on different sites. Browser cookie policies can therefore affect session persistence. Safari cross-site tracking prevention may block or partition the session cookie depending on browser context and settings. A same-site custom-domain deployment or revised session architecture may be needed for reliable cross-browser behavior.
+Email verification delivery is not configured for production. The current auth configuration does not require email verification.
 
 ## API routes
 
-In addition to Better Auth's /api/auth/* endpoints, the Worker implements:
+The routes below are implemented in `worker/index.ts`. Better Auth also handles its own routes under `/api/auth/*`.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | /api/v1/health | Worker health check. |
-| GET | /api/v1/workspaces | List the authenticated user's workspaces. |
-| POST | /api/v1/workspaces | Create a workspace. |
-| GET | /api/v1/integrations/twitch/connect | Start Twitch OAuth authorization. |
-| GET | /api/v1/integrations/twitch/callback | Handle Twitch OAuth callback. |
-| GET | /api/v1/integrations/twitch/status | Read Twitch connection status for the active workspace. |
-| GET | /api/v1/integrations/twitch/live | Retrieve current Twitch channel and stream data. |
-| POST | /api/v1/remote/ticket | Get a one-minute pass to join the account's device relay. |
-| GET | /api/v1/remote/socket | Open the device relay WebSocket. |
-| PATCH | /api/v1/integrations/twitch/channel | Set the channel's title, category and tags. |
-| POST | /api/v1/integrations/twitch/disconnect | Revoke/remove the Twitch connection. |
-| Various | /api/auth/* | Better Auth endpoints, including sign-up, sign-in, session and sign-out. |
+| GET | `/api/v1/health` | Health check, including a D1 connectivity check. |
+| GET | `/api/v1/workspaces` | List the signed-in user's workspaces. |
+| POST | `/api/v1/workspaces` | Create a workspace. |
+| GET | `/api/v1/integrations/twitch/connect` | Start Twitch OAuth. |
+| GET | `/api/v1/integrations/twitch/callback` | Handle the Twitch OAuth callback. |
+| GET | `/api/v1/integrations/twitch/status` | Read Twitch connection status for the active workspace. |
+| GET | `/api/v1/integrations/twitch/live` | Read current Twitch channel and stream information. |
+| PATCH | `/api/v1/integrations/twitch/channel` | Update the Twitch title, category, and tags. |
+| POST | `/api/v1/integrations/twitch/disconnect` | Disconnect and revoke the Twitch connection. |
+| POST | `/api/v1/producer/write` | Generate a stream package with Workers AI. |
+| POST | `/api/v1/remote/ticket` | Issue a short-lived signed relay ticket. |
+| GET (WebSocket upgrade) | `/api/v1/remote/socket` | Join the account's remote-control relay. |
+| Various | `/api/auth/*` | Better Auth sign-up, sign-in, session, profile, and sign-out operations. |
 
-The Worker returns JSON responses with request metadata and structured errors. CORS is restricted to exact origins in ALLOWED_ORIGINS and supports credentialed requests.
+Workspace-scoped integration requests use the `X-Workspace-Id` header. The Worker checks that the signed-in user belongs to the requested workspace. CORS uses exact origins from `ALLOWED_ORIGINS` and credentialed requests.
 
-## Data model
+## Cloudflare configuration
 
-SQL migrations are stored in migrations/.
+The Worker configuration is in `wrangler.jsonc`. It declares `DB`, `AI`, and `RELAY`. The D1 database is named `streamline-db`; the current configuration includes its database ID and migrations directory.
 
-### Initial application schema
+### Worker variables
 
-- **users:** creator identity and profile fields.
-- **workspaces:** independent creator workspaces.
-- **workspace_members:** workspace membership and role (owner, admin, editor, viewer).
-- **connected_accounts:** provider account identity and encrypted token fields, scoped to a workspace.
-- **oauth_states:** short-lived, single-use OAuth transaction state.
-- **stream_sessions:** intended records for Twitch or local OBS stream sessions.
-- **stream_metrics:** intended timestamped viewer, bitrate, FPS and dropped-frame metrics.
-- **workspace_settings:** workspace-scoped JSON settings.
+| Variable | Purpose |
+|---|---|
+| `ALLOWED_ORIGINS` | Comma-separated list of exact allowed frontend origins. |
+| `TWITCH_REDIRECT_URI` | Exact Twitch OAuth callback URL. |
+| `BETTER_AUTH_URL` | Canonical Worker auth URL. |
 
-### Better Auth schema
+### Worker secrets
 
-The second migration adds email verification to users and Better Auth's session, account and verification tables.
+Set these as Cloudflare Worker secrets. Do not put their values in documentation, source control, or frontend variables.
 
-The stream_sessions and stream_metrics tables establish a persistence model for future analytics. Their presence does not mean the current product is already writing complete stream history to them.
+| Secret | Purpose |
+|---|---|
+| `BETTER_AUTH_SECRET` | Better Auth secret. |
+| `MIGRATION_SECRET` | Protects the migration-preview route. |
+| `TWITCH_CLIENT_ID` | Twitch application client ID. |
+| `TWITCH_CLIENT_SECRET` | Twitch application client secret. |
+| `TWITCH_TOKEN_ENCRYPTION_KEY` | 32-byte AES-GCM key encoded as 64 hexadecimal characters. |
+| `GOOGLE_CLIENT_ID` | Optional Google OAuth client ID. |
+| `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret. |
+
+Google sign-in is registered only when both Google credentials are configured. The Worker expects the required Twitch and Better Auth settings to be present in its environment.
+
+### Frontend variable
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_URL` | Worker API base URL used by the frontend. |
+
+Vite exposes `VITE_*` variables to browser code. Never place secrets in them.
 
 ## Local development
 
@@ -347,192 +253,179 @@ The stream_sessions and stream_metrics tables establish a persistence model for 
 
 - Node.js 20 or newer.
 - npm.
-- Cloudflare account for Worker and D1 work.
-- OBS Studio with WebSocket server enabled for OBS testing.
+- A Cloudflare account and Wrangler authentication for Worker and D1 operations.
+- OBS Studio with its WebSocket server enabled for OBS testing.
 - Twitch Developer application credentials for Twitch OAuth testing.
 
-### Install
+### Install dependencies
 
-From the repository root:
+Run from the repository root:
 
-~~~bash
+```bash
 npm install
-~~~
+```
 
-### Run the frontend
+### Start the frontend
 
-~~~bash
+```bash
 npm run dev
-~~~
+```
 
-Vite normally serves the frontend at http://localhost:5173.
+Vite normally serves the frontend at `http://localhost:5173`.
 
-### Run the Worker
+### Start the Worker
 
-In a separate terminal:
+Open a second terminal:
 
-~~~bash
+```bash
 npm run dev:api
-~~~
+```
 
-Wrangler normally serves the Worker at http://localhost:8787.
+Wrangler normally serves the Worker at `http://localhost:8787`. Set `VITE_API_URL=http://localhost:8787` in the frontend environment when needed, then restart Vite after changing environment variables.
 
-Set VITE_API_URL=http://localhost:8787 in the frontend environment when needed. Restart Vite after changing environment variables.
+### Check and build
 
-### Build and type-check
-
-~~~bash
+```bash
 npm run build
 npm run check:api
-~~~
+```
 
-- npm run build runs the TypeScript project build and Vite production build.
-- npm run check:api type-checks the Worker project.
+- `npm run build` runs the frontend TypeScript project build and Vite production build.
+- `npm run check:api` type-checks the Worker project.
 
 ### D1 migrations
 
-Apply migrations to the intended local or remote D1 database using Wrangler:
+The SQL migrations are in `migrations/`. Apply them to the local database first, then to the intended remote database:
 
-~~~bash
+```bash
 npx wrangler d1 migrations apply streamline-db --local
 npx wrangler d1 migrations apply streamline-db --remote
-~~~
+```
 
-Confirm the Cloudflare account and target database before applying a remote migration.
-
-## Configuration
-
-### Frontend
-
-| Variable | Purpose |
-|---|---|
-| VITE_API_URL | Base URL for the Worker API. Defaults to the live Worker in published builds and to http://localhost:8787 in development. |
-
-Vite exposes variables prefixed with VITE_ to browser code. Never put secrets in frontend environment variables.
-
-### Worker variables and secrets
-
-| Name | Purpose |
-|---|---|
-| ALLOWED_ORIGINS | Comma-separated exact frontend origins allowed by CORS and Better Auth trusted-origin configuration. The first one is where people return after connecting Twitch. |
-| TWITCH_REDIRECT_URI | Exact Twitch OAuth callback URL. |
-| BETTER_AUTH_URL | Canonical Worker auth base URL. |
-| BETTER_AUTH_SECRET | Better Auth signing/encryption secret. |
-| MIGRATION_SECRET | Secret used by the migration-preview route. |
-| TWITCH_CLIENT_ID | Twitch application client ID. |
-| TWITCH_CLIENT_SECRET | Twitch application client secret. |
-| TWITCH_TOKEN_ENCRYPTION_KEY | 32-byte AES-GCM key represented as 64 hexadecimal characters. |
-| GOOGLE_CLIENT_ID | Optional Google OAuth client ID. |
-| GOOGLE_CLIENT_SECRET | Optional Google OAuth client secret. |
-
-The D1 database is bound to the Worker as DB in wrangler.jsonc. Set sensitive values using Wrangler secrets or the Cloudflare dashboard. Never commit real secret values, provider tokens, passwords, or local environment files.
+Check the Cloudflare account and database target before applying remote migrations.
 
 ## Deployment
 
-The frontend and Worker are deployed independently.
+The frontend and API Worker deploy separately.
 
-### Frontend: Cloudflare Pages
+### Frontend
 
-The production frontend is hosted at:
+The Cloudflare Pages project builds the frontend with:
 
-~~~text
-https://streamline-9lo.pages.dev
-~~~
-
-Build command:
-
-~~~bash
+```bash
 npm run build
-~~~
+```
 
-Vite generates the static output in dist. Configure the Pages project to build the intended branch and publish dist. Set VITE_API_URL to the deployed Worker URL at build time.
+Vite writes the static site to `dist/`. The Pages project is connected to the GitHub repository and production branch. **Pushing a commit to `main` updates the website automatically** through the Pages Git integration.
 
-### API: Cloudflare Worker
+### API Worker
 
-The Worker is configured in wrangler.jsonc. Deploy from the repository root:
+Changes to files under `worker/` or to `wrangler.jsonc` do not deploy the Worker just because they were pushed to GitHub. After making those changes, run this command on your computer from the repository root:
 
-~~~bash
+```bash
 npm run deploy:api
-~~~
+```
 
-The production Worker URL currently used by the frontend is:
+This requires Wrangler to be authenticated to the correct Cloudflare account. A Worker deployment does not rebuild the Pages frontend, and a Pages deployment does not deploy the Worker.
 
-~~~text
-https://streamline-api.shahzilakhtar777.workers.dev
-~~~
+The production Worker URL is `https://streamline-api.shahzilakhtar777.workers.dev`. The configured Twitch callback is:
 
-The production Twitch callback is:
-
-~~~text
+```text
 https://streamline-api.shahzilakhtar777.workers.dev/api/v1/integrations/twitch/callback
-~~~
+```
 
-Register that exact callback URL in the Twitch Developer Console. Keep ALLOWED_ORIGINS synchronized with the production Pages origin and any preview origins that genuinely need access. Do not use wildcard origins.
+That exact callback must be registered in the Twitch Developer Console. Keep `ALLOWED_ORIGINS` aligned with the production Pages origin and only the preview origins that need API access.
 
-A frontend deployment does not deploy the Worker, and a Worker deployment does not rebuild the frontend. Deploy the component that changed.
+## Data and migrations
 
-## Known limitations
+SQL migrations are stored in `migrations/`:
 
-1. **Remote control depends on an open tab.** The OBS computer must keep STREAMLINE open and connected. A small desktop companion would remove this limit.
-2. **OBS connection timeout and failure UX need improvement.** The main UI sets connecting before awaiting the WebSocket handshake and initialization calls. The sequence is not bounded by a robust timeout, so a stalled attempt can leave the UI showing Connecting.
-3. **OBS is browser-session scoped.** The Worker does not proxy OBS commands. The browser must reach the OBS host and port directly.
-4. **Analytics are primarily live/current.** D1 has stream-session and metric tables, but a complete collection and historical reporting pipeline is not implemented.
-5. **AI titles depend on the daily Workers AI allowance.** Past it, the producer uses ready-made lines.
-6. **Stream Deck is not integrated with hardware.** A navigation entry exists, but the repository does not implement a device/SDK connection.
-7. **Cross-device preferences are partial.** The active workspace and OBS endpoint are stored locally. The OBS password is not persisted. Not every UI preference is synchronized.
-8. **Safari cross-site session behavior may vary.** The Pages and Worker URLs are on different sites, and browser privacy protections can interfere with cross-site cookies and session restoration.
-9. **Production email delivery is not configured.** The Better Auth verification callback logs a verification URL in local development and warns that production delivery is not configured. Email/password auth is enabled with requireEmailVerification set to false.
-10. **Google authentication is conditional.** It is registered only when both Google OAuth credentials are present.
-11. **OBS stats are live only.** FPS, dropped frames, bitrate and time live are sampled while OBS is connected. They are not stored, so there is no session history.
-12. **OBS logic overlaps.** src/services/obsService.ts is a reusable abstraction, while src/App.tsx also has its own OBS client/state flow. Inspect the active app path before changing behavior.
+- `0001_initial.sql`: application users, workspaces, workspace membership, connected accounts, OAuth state, stream session and metric foundations, and workspace settings.
+- `0002_better_auth.sql`: Better Auth session, account, verification, and related schema changes.
 
-## Security considerations
+The stream session and metric tables are a data model foundation. They do not mean that complete historical stream metrics are being collected and reported.
+
+## Security and limitations
 
 - Keep OBS WebSocket on a trusted local network. Do not port-forward it or expose it publicly.
-- Keep OBS authentication enabled and use a strong password.
-- The OBS password is held in frontend memory for the active connection and is not sent to the Worker.
-- Twitch client secrets and token-encryption keys belong only in Worker secrets.
-- Twitch access and refresh tokens are encrypted with AES-GCM before D1 storage.
+- Keep OBS authentication enabled. The OBS password remains in the browser for the active connection.
+- Keep Twitch client secrets, Better Auth secrets, and token-encryption keys in Worker secrets.
+- Twitch provider tokens are encrypted with AES-GCM before being stored in D1.
 - OAuth state is random, hashed before storage, expires after 10 minutes, and is consumed by the callback flow.
-- The Worker checks authenticated workspace membership before workspace-scoped operations.
-- CORS uses an explicit origin allowlist. Do not replace it with a wildcard when credentialed requests are used.
-- Never commit credentials, tokens, passwords, or secret environment files.
+- The Worker checks workspace membership for workspace-scoped operations.
+- CORS uses an explicit origin allowlist. Do not replace it with a wildcard.
+- Remote control depends on the OBS computer keeping STREAMLINE open and connected.
+- AI generation is subject to a limit of 40 writes per account per UTC day. Ready-made lines are used when AI is unavailable or the limit is reached.
+- Analytics show current information. A complete historical session and metrics reporting pipeline is not implemented.
+- Production email delivery is not configured. Email verification is not required by the current auth configuration.
+- Google sign-in is optional and requires both Google credentials.
+- Browser cookie policies can affect sessions because the Pages and Worker production URLs are on different sites.
 
 ## Repository structure
 
-~~~text
+```text
 streamline/
 ├── migrations/
-│   ├── 0001_initial.sql       # Workspace, integration and analytics schema
-│   └── 0002_better_auth.sql   # Better Auth schema additions
-├── public/                    # Static public assets
+│   ├── 0001_initial.sql
+│   └── 0002_better_auth.sql
+├── public/
+│   ├── fonts/
+│   └── streamline-wordmark.webp
 ├── src/
-│   ├── App.tsx                # App shell, dialogs and command list
-│   ├── components/            # Shared UI, sidebar, command palette, dot background
+│   ├── components/
+│   │   ├── AccountDialogs.tsx
+│   │   ├── Avatar.tsx
+│   │   ├── CatBuddy.tsx
+│   │   ├── Dialog.tsx
+│   │   ├── DotField.tsx
+│   │   ├── Frame.tsx
+│   │   ├── ObsConnection.tsx
+│   │   ├── ObsForm.tsx
+│   │   ├── Palette.tsx
+│   │   ├── ProfileForm.tsx
+│   │   ├── Rows.tsx
+│   │   ├── Shell.tsx
+│   │   ├── icons.tsx
+│   │   └── ui.tsx
 │   ├── hooks/
-│   │   ├── useAccount.ts      # Session, workspaces and Twitch
-│   │   └── useObs.ts          # OBS connection, state, sampling and commands
-│   ├── lib/                   # API helper, readiness checks and stream templates
-│   ├── pages/                 # One file per page
-│   ├── main.tsx               # React entry point
-│   ├── obsTest.tsx            # OBS test UI/module
-│   ├── services/
-│   │   └── obsService.ts      # OBS abstraction used by the OBS test page
-│   ├── styles.css             # Design tokens and all styling
-│   └── types.ts               # Shared types
+│   │   ├── useAccount.ts
+│   │   ├── useObs.ts
+│   │   ├── useRemote.ts
+│   │   └── useTwitchSync.ts
+│   ├── lib/
+│   │   ├── api.ts
+│   │   ├── audio.ts
+│   │   ├── avatar.ts
+│   │   ├── plan.ts
+│   │   ├── ready.ts
+│   │   └── relay.ts
+│   ├── pages/
+│   │   ├── Analytics.tsx
+│   │   ├── Overview.tsx
+│   │   ├── Producer.tsx
+│   │   ├── Production.tsx
+│   │   ├── SettingsPage.tsx
+│   │   └── StreamDeck.tsx
+│   ├── services/obsService.ts
+│   ├── App.tsx
+│   ├── main.tsx
+│   ├── obsTest.tsx
+│   ├── styles.css
+│   └── types.ts
 ├── worker/
-│   ├── auth.ts                # Better Auth configuration and workspace hooks
-│   ├── index.ts               # Worker API, Twitch OAuth and workspace routes
-│   └── tsconfig.json          # Worker TypeScript configuration
-├── BACKEND.md                 # Backend foundation notes
-├── index.html                 # Vite HTML entry point
-├── package.json               # Scripts and dependencies
-├── vite.config.ts             # Vite configuration
-└── wrangler.jsonc             # Worker and D1 configuration
-~~~
+│   ├── auth.ts
+│   ├── index.ts
+│   ├── producer.ts
+│   ├── relay.ts
+│   └── tsconfig.json
+├── BACKEND.md
+├── CHANGELOG.md
+├── index.html
+├── package.json
+├── vite.config.ts
+└── wrangler.jsonc
+```
 
 ## Project status
 
-STREAMLINE currently has a deployed frontend, a separately deployed Worker, direct OBS integration, Better Auth account flows, workspace provisioning, and Twitch OAuth/live status integration.
-
-The next step for remote control is a small desktop companion, so the OBS computer no longer needs an open browser tab.
+Version 0.6.0 includes profile editing, the AI Stream Producer, user-triggered Twitch channel updates, hideable desktop navigation, and the animated cat. The frontend and API remain separate deployments. See [CHANGELOG.md](CHANGELOG.md) for this release's changes.
