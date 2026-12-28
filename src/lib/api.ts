@@ -1,4 +1,7 @@
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+const LIVE_API = 'https://streamline-api.shahzilakhtar777.workers.dev';
+
+/** A published build always talks to the live server, even if VITE_API_URL was not set. */
+export const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? LIVE_API : 'http://localhost:8787');
 
 /** Calls the Worker with the session cookie and turns any failure into a readable Error. */
 export async function api<T = any>(path: string, fallback: string, init: RequestInit = {}): Promise<T> {

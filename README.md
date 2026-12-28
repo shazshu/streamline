@@ -393,7 +393,7 @@ Confirm the Cloudflare account and target database before applying a remote migr
 
 | Variable | Purpose |
 |---|---|
-| VITE_API_URL | Base URL for the Worker API. Defaults in code to http://localhost:8787. |
+| VITE_API_URL | Base URL for the Worker API. Defaults to the live Worker in published builds and to http://localhost:8787 in development. |
 
 Vite exposes variables prefixed with VITE_ to browser code. Never put secrets in frontend environment variables.
 
@@ -401,7 +401,7 @@ Vite exposes variables prefixed with VITE_ to browser code. Never put secrets in
 
 | Name | Purpose |
 |---|---|
-| ALLOWED_ORIGINS | Comma-separated exact frontend origins allowed by CORS and Better Auth trusted-origin configuration. |
+| ALLOWED_ORIGINS | Comma-separated exact frontend origins allowed by CORS and Better Auth trusted-origin configuration. The first one is where people return after connecting Twitch. |
 | TWITCH_REDIRECT_URI | Exact Twitch OAuth callback URL. |
 | BETTER_AUTH_URL | Canonical Worker auth base URL. |
 | BETTER_AUTH_SECRET | Better Auth signing/encryption secret. |
