@@ -4,13 +4,13 @@ import type { Obs } from '../hooks/useObs';
 import type { AuthMode } from '../components/AccountDialogs';
 import type { Theme } from '../types';
 import { Heading, Panel, Switch } from '../components/Frame';
-import { ObsForm, ObsSteps } from '../components/ObsForm';
-import { Accordion } from '../components/ui';
+import { ObsConnection } from '../components/ObsConnection';
+import { isHandheld, type Remote } from '../hooks/useRemote';
 
-type Props = { obs: Obs; account: Account; theme: Theme; onTheme: () => void; previewsOn: boolean; onPreviews: () => void; onAuth: (mode: AuthMode) => void; onDisconnectTwitch: () => void };
+type Props = { obs: Obs; remote: Remote; account: Account; theme: Theme; onTheme: () => void; previewsOn: boolean; onPreviews: () => void; onAuth: (mode: AuthMode) => void; onDisconnectTwitch: () => void };
 const Tag = ({ on, children }: { on: boolean; children: string }) => <span className={`tag ${on ? 'is-on' : ''}`}>{on && <Check size={14} />}{children}</span>;
 
-export function SettingsPage({ obs, account, theme, onTheme, previewsOn, onPreviews, onAuth, onDisconnectTwitch }: Props) {
+export function SettingsPage({ obs, remote, account, theme, onTheme, previewsOn, onPreviews, onAuth, onDisconnectTwitch }: Props) {
   const twitchOn = account.twitchStatus === 'connected' && account.twitch;
   return <>
     <Heading first="System" second="settings" text="Your account, connections and preferences." />
@@ -30,11 +30,11 @@ export function SettingsPage({ obs, account, theme, onTheme, previewsOn, onPrevi
       </div>
       <div className="column">
         <Panel title="OBS connection" action={<Tag on={obs.connected}>{obs.connected ? 'Connected' : 'Not connected'}</Tag>}>
-          {obs.connected ? <><dl className="details"><div><dt>Address</dt><dd><code>{obs.host.replace('ws://', '')}</code></dd></div><div><dt>Scenes</dt><dd>{obs.scenes.length}</dd></div><div><dt>Audio sources</dt><dd>{obs.audio.length}</dd></div></dl><div className="actions"><button type="button" className="btn" onClick={() => void obs.disconnect()}><Unplug size={16} />Disconnect</button></div></>
-            : <><ObsForm obs={obs} /><Accordion title="Where do I find these?"><ObsSteps /></Accordion></>}
+          <ObsConnection obs={obs} account={account} remote={remote} onAuth={() => onAuth('signin')} />
         </Panel>
         <Panel title="Preferences">
           <Switch label="Dark mode" detail={theme === 'dark' ? 'On' : 'Off'} on={theme === 'dark'} onChange={onTheme} />
+          {!isHandheld && <Switch label="Control from other devices" detail="Lets devices signed in to your account use OBS on this computer" on={remote.sharing} onChange={() => remote.setSharing(!remote.sharing)} />}
           <Switch label="Live scene pictures" detail="Turn this off if your game loses frames while OBS is connected" on={previewsOn} onChange={onPreviews} />
           <dl className="details"><div><dt>Version</dt><dd>0.1.0</dd></div></dl>
         </Panel>

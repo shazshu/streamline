@@ -15,6 +15,11 @@
   "observability": {
     "enabled": true
   },
+  // Passes OBS controls between one person's own devices.
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "ObsRelay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ObsRelay"] }],
   "d1_databases": [
     {
       "binding": "DB",

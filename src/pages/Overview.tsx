@@ -1,6 +1,7 @@
 import { Activity, AudioLines, Check, ChevronRight, Gauge, Monitor, Radio, Save, Video, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import type { Account } from '../hooks/useAccount';
 import type { Obs } from '../hooks/useObs';
+import { isHandheld } from '../hooks/useRemote';
 import { firstMic, type Check as ReadyCheck } from '../lib/ready';
 import type { Page } from '../types';
 import { Heading, Metric, Panel } from '../components/Frame';
@@ -20,8 +21,8 @@ export function Overview({ obs, account, checks, go, onConnect, onEndStream, onA
   const Tool = ({ icon: Icon, title, text, to }: { icon: LucideIcon; title: string; text: string; to: Page }) => <button type="button" className="tool" onClick={() => go(to)}><span className="tile"><Icon size={18} /></span><span className="two-line"><strong>{title}</strong><small>{text}</small></span><ChevronRight size={17} /></button>;
 
   return <>
-    <Heading first="Command" second="centre" text={live ? `You are live on ${obs.currentScene}.` : connected ? 'OBS is connected. Go live when you are ready.' : 'Connect OBS to control your stream from here.'}>
-      {!connected && <PrimaryButton label={obs.state === 'connecting' ? 'Connecting' : obs.wasConnected ? 'Reconnect OBS' : 'Connect OBS'} payoff={obs.state === 'connecting' ? undefined : 'Take control'} icon={<LinkIcon />} disabled={obs.state === 'connecting'} onClick={onConnect} />}
+    <Heading first="Command" second="centre" text={live ? `You are live on ${obs.currentScene}.` : connected ? 'OBS is connected. Go live when you are ready.' : isHandheld ? 'Control the OBS on your computer from here.' : 'Connect OBS to control your stream from here.'}>
+      {!connected && <PrimaryButton label={obs.state === 'connecting' ? 'Connecting' : isHandheld ? 'Connect to computer' : obs.wasConnected ? 'Reconnect OBS' : 'Connect OBS'} payoff={obs.state === 'connecting' ? undefined : 'Take control'} icon={<LinkIcon />} disabled={obs.state === 'connecting'} onClick={onConnect} />}
     </Heading>
 
     <div className="metrics">
@@ -49,9 +50,9 @@ export function Overview({ obs, account, checks, go, onConnect, onEndStream, onA
         <div className={`orbit-box is-${obs.state}`}>
           <div className="orbit" aria-hidden="true"><span className="orbit-ring" /><span className="orbit-ring" /><span className="orbit-path"><i /></span><span className="orbit-core"><Monitor size={26} /></span></div>
           <strong>{connected ? 'Connected' : obs.state === 'connecting' ? 'Looking for OBS' : 'Not connected'}</strong>
-          <small>{connected ? `${obs.scenes.length} ${obs.scenes.length === 1 ? 'scene' : 'scenes'}, ${obs.audio.length} audio ${obs.audio.length === 1 ? 'source' : 'sources'}` : 'Open OBS on this computer first'}</small>
+          <small>{connected ? `${obs.scenes.length} ${obs.scenes.length === 1 ? 'scene' : 'scenes'}, ${obs.audio.length} audio ${obs.audio.length === 1 ? 'source' : 'sources'}` : isHandheld ? 'OBS runs on your computer' : 'Open OBS on this computer first'}</small>
         </div>
-        <div className="panel-foot"><span><small>Address</small><code>{obs.host.replace('ws://', '')}</code></span><button type="button" className="text-btn" onClick={onConnect}>{connected ? 'Manage' : 'Set up'}</button></div>
+        <div className="panel-foot">{obs.remote || isHandheld ? <span><small>Through</small><span>Your computer</span></span> : <span><small>Address</small><code>{obs.host.replace('ws://', '')}</code></span>}<button type="button" className="text-btn" onClick={onConnect}>{connected ? 'Manage' : 'Set up'}</button></div>
       </Panel>
     </div>
 

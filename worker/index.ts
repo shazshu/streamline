@@ -1,10 +1,14 @@
 
 import { createAuth, createAuthOptions } from "./auth";
 import { getMigrations } from "better-auth/db/migration";
+import { RELAY_PROTOCOL, createTicket, readTicket, type ObsRelay } from "./relay";
+
+export { ObsRelay } from "./relay";
 
 interface Env {
   ALLOWED_ORIGINS?: string;
   DB: D1Database;
+  RELAY: DurableObjectNamespace<ObsRelay>;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   MIGRATION_SECRET: string;
@@ -91,6 +95,8 @@ const TWITCH_DISCONNECT_PATH =
   `${API_PREFIX}/integrations/twitch/disconnect`;
 const TWITCH_LIVE_PATH =
   `${API_PREFIX}/integrations/twitch/live`;
+const REMOTE_TICKET_PATH = `${API_PREFIX}/remote/ticket`;
+const REMOTE_SOCKET_PATH = `${API_PREFIX}/remote/socket`;
 const TWITCH_CHANNEL_PATH =
   `${API_PREFIX}/integrations/twitch/channel`;
 /** The only permission requested: change the channel's title, category and tags. */
@@ -1014,6 +1020,40 @@ async function updateTwitchChannel(
   );
 }
 
+/** Gives a signed-in device a pass to join its own account's relay. */
+async function issueRelayTicket(request: Request, env: Env): Promise<Response> {
+  const requestId = crypto.randomUUID();
+  const user = await getAuthenticatedUser(request, env);
+  if (!user) {
+    return errorResponse("UNAUTHORIZED", "Sign in to use OBS from another device.", 401, requestId);
+  }
+  const body = await request.json().catch(() => null) as { role?: unknown } | null;
+  if (body?.role !== "host" && body?.role !== "remote") {
+    return errorResponse("INVALID_ROLE", "Choose host or remote.", 400, requestId);
+  }
+  const ticket = await createTicket(user.id, body.role, env.BETTER_AUTH_SECRET);
+  return jsonResponse({ data: { ticket } }, 200, requestId);
+}
+
+/** Hands the connection to the account's relay. The ticket decides which one, never the caller. */
+async function openRelaySocket(request: Request, env: Env, requestId: string): Promise<Response> {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return errorResponse("UPGRADE_REQUIRED", "This endpoint only accepts WebSocket connections.", 426, requestId);
+  }
+  const [protocol, ticket] = (request.headers.get("Sec-WebSocket-Protocol") ?? "")
+    .split(",").map((part) => part.trim());
+  const pass = protocol === RELAY_PROTOCOL && ticket
+    ? await readTicket(ticket, env.BETTER_AUTH_SECRET)
+    : null;
+  if (!pass) {
+    return errorResponse("INVALID_TICKET", "This connection pass is not valid. Try again.", 401, requestId);
+  }
+  const relay = env.RELAY.get(env.RELAY.idFromName(pass.userId));
+  return relay.fetch(new Request("https://relay/socket", {
+    headers: { Upgrade: "websocket", "X-Relay-Role": pass.role },
+  }));
+}
+
 async function handleTwitchCallback(
   request: Request,
   env: Env,
@@ -1628,6 +1668,27 @@ export default {
           requestId,
           responseOrigin,
         );
+      }
+    }
+
+    if (url.pathname === REMOTE_SOCKET_PATH) {
+      return openRelaySocket(request, env, requestId);
+    }
+
+    if (url.pathname === REMOTE_TICKET_PATH) {
+      if (request.method !== "POST") {
+        return errorResponse("METHOD_NOT_ALLOWED", "Only POST is supported for this endpoint.", 405, requestId, responseOrigin);
+      }
+
+      try {
+        const response = await issueRelayTicket(request, env);
+        if (!responseOrigin) return response;
+        const headers = new Headers(response.headers);
+        addCorsHeaders(headers, responseOrigin);
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      } catch (error) {
+        console.error("Relay ticket failed:", error instanceof Error ? error.message : "Unknown error");
+        return errorResponse("REMOTE_FAILED", "Could not prepare the connection.", 500, requestId, responseOrigin);
       }
     }
 

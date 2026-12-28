@@ -3,11 +3,12 @@ import { Check, TriangleAlert, X } from 'lucide-react';
 import { AuthDialog, WorkspaceDialog, type AuthMode } from './components/AccountDialogs';
 import { ConfirmDialog, Dialog, type Confirmation } from './components/Dialog';
 import { DotField } from './components/DotField';
-import { ObsForm, ObsSteps } from './components/ObsForm';
+import { ObsConnection } from './components/ObsConnection';
+import { ObsSteps } from './components/ObsForm';
 import { Palette, type Command } from './components/Palette';
 import { Sidebar, Topbar, pages } from './components/Shell';
-import { Accordion } from './components/ui';
 import { useAccount } from './hooks/useAccount';
+import { isHandheld, useRemote } from './hooks/useRemote';
 import { useTwitchSync } from './hooks/useTwitchSync';
 import { useObs } from './hooks/useObs';
 import { games, vibes, writePlan, type Plan, type PlanInput } from './lib/plan';
@@ -57,6 +58,7 @@ export default function App() {
   const obs = useObs(notify, previewsOn && (page === 'overview' || page === 'production'));
   const checks = readyChecks(obs, plan);
   const account = useAccount(notify, page === 'analytics');
+  const remote = useRemote(obs, account.signedIn ? account.user?.id : undefined, notify);
 
   useEffect(() => {
     localStorage.setItem('streamline-theme', theme);
@@ -121,14 +123,16 @@ export default function App() {
       { id: 'plan', group: 'More', label: 'Write title and description', words: 'generate stream package ai producer', run: () => go('producer') },
       { id: 'theme', group: 'More', label: theme === 'dark' ? 'Use light theme' : 'Use dark theme', words: 'mode appearance', run: toggleTheme },
     );
-    if (obs.connected) list.push({ id: 'disconnect', group: 'More', label: 'Disconnect OBS', run: () => void obs.disconnect() });
+    if (obs.connected) list.push({ id: 'disconnect', group: 'More', label: 'Disconnect OBS', run: () => (obs.remote ? remote.leave() : void obs.disconnect()) });
     if (account.status === 'guest') list.push({ id: 'signin', group: 'More', label: 'Sign in', words: 'account log in', run: () => setAuthMode('signin') });
     return list;
-  }, [obs, account, page, theme, planInput]);
+  }, [obs, account, remote, page, theme, planInput]);
 
   const sync = useTwitchSync(account, plan);
   useEffect(() => { if (plan) sessionStorage.setItem('streamline-plan', JSON.stringify(plan)); }, [plan]);
   const connectFromProducer = () => { sessionStorage.setItem('streamline-return', 'producer'); void account.connectTwitch(); };
+
+  useEffect(() => { if (obs.connected && obs.remote) document.querySelector<HTMLButtonElement>('dialog.obs-dialog [aria-label="Close"]')?.click(); }, [obs.connected, obs.remote]);
 
   const openObs = () => setDialog('obs');
   return <div className="app" data-theme={theme}>
@@ -142,14 +146,12 @@ export default function App() {
         {page === 'production' && <Production obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'streamdeck' && <StreamDeck obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'analytics' && <Analytics account={account} obs={obs} onAuth={() => setAuthMode('signin')} />}
-        {page === 'settings' && <SettingsPage obs={obs} account={account} theme={theme} onTheme={toggleTheme} previewsOn={previewsOn} onPreviews={togglePreviews} onAuth={setAuthMode} onDisconnectTwitch={disconnectTwitch} />}
+        {page === 'settings' && <SettingsPage obs={obs} remote={remote} account={account} theme={theme} onTheme={toggleTheme} previewsOn={previewsOn} onPreviews={togglePreviews} onAuth={setAuthMode} onDisconnectTwitch={disconnectTwitch} />}
       </main>
     </div>
 
-    {dialog === 'obs' && <Dialog title={obs.connected ? 'OBS connection' : obs.wasConnected ? 'Reconnect OBS' : 'Connect OBS'} onClose={() => setDialog(null)}>{close => obs.connected
-      ? <><p>Connected to <code>{obs.host}</code>.</p><div className="actions actions-end"><button type="button" className="btn btn-danger" onClick={() => { void obs.disconnect(); close(); }}>Disconnect OBS</button><button type="button" className="btn" autoFocus onClick={close}>Done</button></div></>
-      : <><ObsForm obs={obs} onConnected={close} /><Accordion title="Where do I find these?"><ObsSteps /></Accordion></>}</Dialog>}
-    {dialog === 'help' && <Dialog title="Connect OBS" onClose={() => setDialog(null)}>{close => <><p>STREAMLINE talks to OBS on this computer. You set it up once.</p><ObsSteps /><div className="actions actions-end"><button type="button" className="btn" onClick={() => { close(); if (!obs.connected) window.setTimeout(openObs, 130); }}>{obs.connected ? 'Done' : 'Connect now'}</button></div></>}</Dialog>}
+    {dialog === 'obs' && <Dialog title={obs.connected ? 'OBS connection' : isHandheld ? 'Connect to your computer' : obs.wasConnected ? 'Reconnect OBS' : 'Connect OBS'} className="obs-dialog" onClose={() => setDialog(null)}>{close => <ObsConnection obs={obs} account={account} remote={remote} onConnected={close} onDisconnect={close} onAuth={() => { close(); window.setTimeout(() => setAuthMode('signin'), 130); }} />}</Dialog>}
+    {dialog === 'help' && <Dialog title="Connect OBS" onClose={() => setDialog(null)}>{close => <><p>Do this on the computer that runs OBS. You set it up once.</p><ObsSteps /><div className="actions actions-end"><button type="button" className="btn" onClick={() => { close(); if (!obs.connected) window.setTimeout(openObs, 130); }}>{obs.connected ? 'Done' : 'Connect now'}</button></div></>}</Dialog>}
     {dialog === 'workspace' && <WorkspaceDialog account={account} onClose={() => setDialog(null)} />}
     {dialog === 'palette' && <Palette commands={commands} onClose={() => setDialog(null)} />}
     {authMode && <AuthDialog account={account} initial={authMode} onClose={() => setAuthMode(null)} />}

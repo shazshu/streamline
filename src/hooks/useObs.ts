@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
+import type { ObsClient } from '../lib/relay';
 import type { AudioSource, Notify, ObsState, SceneItem, StreamPhase, StreamStats } from '../types';
 
 const DEFAULT_HOST = 'ws://127.0.0.1:4455';
@@ -26,7 +27,7 @@ function explainConnectError(error: unknown, host: string) {
   return `No answer from ${url.host}. Check that OBS is open and its WebSocket server is turned on.`;
 }
 
-async function fetchSceneItems(client: OBSWebSocket, sceneNames: string[]): Promise<SceneItem[]> {
+async function fetchSceneItems(client: ObsClient, sceneNames: string[]): Promise<SceneItem[]> {
   const perScene = await Promise.all(sceneNames.map(async sceneName => {
     const data = await client.call('GetSceneItemList', { sceneName });
     const items = await Promise.all((data.sceneItems as any[]).map(async item => {
@@ -53,7 +54,7 @@ async function fetchSceneItems(client: OBSWebSocket, sceneNames: string[]): Prom
   return perScene.flat();
 }
 
-async function fetchAudioSources(client: OBSWebSocket): Promise<AudioSource[]> {
+async function fetchAudioSources(client: ObsClient): Promise<AudioSource[]> {
   const data = await client.call('GetInputList');
   const results = await Promise.all(((data.inputs || []) as any[]).map(async (input): Promise<AudioSource | null> => {
     const inputName = String(input.inputName);
@@ -77,7 +78,7 @@ async function fetchAudioSources(client: OBSWebSocket): Promise<AudioSource[]> {
   return results.filter((source): source is AudioSource => source !== null);
 }
 
-async function fetchScenes(client: OBSWebSocket) {
+async function fetchScenes(client: ObsClient) {
   const data = await client.call('GetSceneList');
   const names = [...(data.scenes as any[])]
     .sort((a, b) => (Number(b.sceneIndex) || 0) - (Number(a.sceneIndex) || 0))
@@ -87,7 +88,8 @@ async function fetchScenes(client: OBSWebSocket) {
 
 export function useObs(notify: Notify, showPreviews: boolean) {
   const [state, setState] = useState<ObsState>('disconnected');
-  const [client, setClient] = useState<OBSWebSocket | null>(null);
+  const [remote, setRemote] = useState(false);
+  const [client, setClient] = useState<ObsClient | null>(null);
   const [host, setHost] = useState(() => localStorage.getItem('streamline-obs-host') || DEFAULT_HOST);
   // Never persisted: the password lives in memory until the connection succeeds.
   const [password, setPassword] = useState('');
@@ -109,7 +111,11 @@ export function useObs(notify: Notify, showPreviews: boolean) {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const meters = useRef(new Map<string, Set<(peak: number) => void>>());
 
-  const active = useRef<OBSWebSocket | null>(null);
+  const nextVolume = useRef(new Map<string, number>());
+  const touched = useRef(new Map<string, number>());
+  const remoteRef = useRef(false);
+  remoteRef.current = remote;
+  const active = useRef<ObsClient | null>(null);
   const phaseRef = useRef<StreamPhase>('idle');
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
@@ -121,6 +127,7 @@ export function useObs(notify: Notify, showPreviews: boolean) {
 
   function reset() {
     setClient(null);
+    setRemote(false);
     setScenes([]);
     setSceneItems([]);
     setAudio([]);
@@ -227,7 +234,7 @@ export function useObs(notify: Notify, showPreviews: boolean) {
     return () => { set.delete(listener); };
   }
 
-  function subscribe(next: OBSWebSocket) {
+  function subscribe(next: ObsClient) {
     const current = () => active.current === next;
     const on = (event: string, handler: (data: any) => void) => (next as any).on(event, (data: any) => { if (current()) handler(data); });
     const reloadItems = async () => setSceneItems(await fetchSceneItems(next, (await fetchScenes(next)).names));
@@ -271,12 +278,13 @@ export function useObs(notify: Notify, showPreviews: boolean) {
     on('InputRemoved', quietly(reloadAudio));
     on('InputNameChanged', quietly(async () => { await reloadAudio(); await reloadItems(); }));
     on('InputMuteStateChanged', d => setAudio(list => list.map(source => source.inputName === d.inputName ? { ...source, muted: Boolean(d.inputMuted) } : source)));
-    on('InputVolumeChanged', d => setAudio(list => list.map(source => source.inputName === d.inputName ? { ...source, volumeMul: Number(d.inputVolumeMul) || 0, volumeDb: Number.isFinite(Number(d.inputVolumeDb)) ? Number(d.inputVolumeDb) : -100 } : source)));
+    // While a slider is being dragged here, OBS echoes older values; the slider wins.
+    on('InputVolumeChanged', d => Date.now() - (touched.current.get(String(d.inputName)) ?? 0) < 700 || setAudio(list => list.map(source => source.inputName === d.inputName ? { ...source, volumeMul: Number(d.inputVolumeMul) || 0, volumeDb: Number.isFinite(Number(d.inputVolumeDb)) ? Number(d.inputVolumeDb) : -100 } : source)));
     on('ConnectionClosed', () => {
       active.current = null;
       reset();
       setState('disconnected');
-      notifyRef.current('OBS closed the connection', 'error');
+      notifyRef.current(remoteRef.current ? 'Lost the connection to your computer' : 'OBS closed the connection', 'error');
     });
   }
 
@@ -297,31 +305,13 @@ export function useObs(notify: Notify, showPreviews: boolean) {
       const attempt = next.connect(address, password || undefined, { rpcVersion: 1, eventSubscriptions: EventSubscription.All | EventSubscription.InputVolumeMeters });
       attempt.catch(() => undefined);
       await Promise.race([attempt, new Promise((_, reject) => { timer = window.setTimeout(() => reject(new Error('timeout')), CONNECT_TIMEOUT_MS); })]);
-      const [list, stream, record] = await Promise.all([fetchScenes(next), next.call('GetStreamStatus'), next.call('GetRecordStatus')]);
-      let replay = false;
-      try {
-        replay = Boolean((await next.call('GetReplayBufferStatus')).outputActive);
-      } catch {
-        // The replay buffer can be turned off in OBS.
-      }
-      const [items, sources] = await Promise.all([fetchSceneItems(next, list.names), fetchAudioSources(next)]);
-      active.current = next;
-      subscribe(next);
+      await adopt(next);
       localStorage.setItem('streamline-obs-host', address);
       localStorage.setItem('streamline-obs-reconnect', 'true');
       setHost(address);
       setPassword('');
       setWasConnected(true);
-      setScenes(list.names);
-      setCurrentScene(list.current);
-      setSceneItems(items);
-      setAudio(sources);
-      setPhase(stream.outputActive ? 'live' : 'idle');
-      setRecording(Boolean(record.outputActive));
-      setReplayActive(replay);
-      setClient(next);
-      setJustConnected(true);
-      setState('connected');
+      setRemote(false);
       return true;
     } catch (cause) {
       void next.disconnect().catch(() => undefined);
@@ -333,11 +323,55 @@ export function useObs(notify: Notify, showPreviews: boolean) {
     }
   }
 
+  /** Reads everything OBS has, then makes this the connection the app uses. */
+  async function adopt(next: ObsClient) {
+    const [list, stream, record] = await Promise.all([fetchScenes(next), next.call('GetStreamStatus'), next.call('GetRecordStatus')]);
+    let replay = false;
+    try {
+      replay = Boolean((await next.call('GetReplayBufferStatus')).outputActive);
+    } catch {
+      // The replay buffer can be turned off in OBS.
+    }
+    const [items, sources] = await Promise.all([fetchSceneItems(next, list.names), fetchAudioSources(next)]);
+    active.current = next;
+    subscribe(next);
+    setScenes(list.names);
+    setCurrentScene(list.current);
+    setSceneItems(items);
+    setAudio(sources);
+    setPhase(stream.outputActive ? 'live' : 'idle');
+    setRecording(Boolean(record.outputActive));
+    setReplayActive(replay);
+    setClient(next);
+    setJustConnected(true);
+    setState('connected');
+  }
+
+  /** Controls the OBS on another computer, through that computer. */
+  async function attachRemote(next: ObsClient): Promise<boolean> {
+    if (state === 'connecting' || active.current) return false;
+    setState('connecting');
+    setError('');
+    setRemote(true);
+    try {
+      await adopt(next);
+      return true;
+    } catch (cause) {
+      void next.disconnect();
+      setRemote(false);
+      setError(messageOf(cause, 'Your computer did not answer.'));
+      setState('error');
+      return false;
+    }
+  }
+
   async function disconnect() {
     const current = active.current;
     active.current = null;
-    localStorage.removeItem('streamline-obs-reconnect');
-    setWasConnected(false);
+    if (!remote) {
+      localStorage.removeItem('streamline-obs-reconnect');
+      setWasConnected(false);
+    }
     reset();
     setState('disconnected');
     await current?.disconnect().catch(() => undefined);
@@ -345,7 +379,7 @@ export function useObs(notify: Notify, showPreviews: boolean) {
   }
 
   /** Runs one OBS command, tracking it by key so its control can show progress or failure. */
-  async function run(key: string, work: (obs: OBSWebSocket) => Promise<unknown>, fallback: string) {
+  async function run(key: string, work: (obs: ObsClient) => Promise<unknown>, fallback: string) {
     if (!client) {
       notify('Connect OBS first', 'error');
       return false;
@@ -376,16 +410,29 @@ export function useObs(notify: Notify, showPreviews: boolean) {
   const toggleVisible = (item: SceneItem) => run(`show:${itemKey(item)}`, obs => obs.call('SetSceneItemEnabled', { sceneName: item.sceneName, sceneItemId: item.sceneItemId, sceneItemEnabled: !item.enabled }), `Could not change ${item.sourceName}`);
   const toggleLock = (item: SceneItem) => run(`lock:${itemKey(item)}`, obs => obs.call('SetSceneItemLocked', { sceneName: item.sceneName, sceneItemId: item.sceneItemId, sceneItemLocked: !item.locked }), `Could not change ${item.sourceName}`);
 
+  /** Sends one volume at a time per source, always ending on the newest, so dragging stays smooth over a network. */
   async function setVolume(source: AudioSource, value: number) {
     if (!client) return;
+    const name = source.inputName;
     const volumeMul = Math.max(0, Math.min(2, value));
     const volumeDb = volumeMul > 0 ? 20 * Math.log10(volumeMul) : -100;
-    setAudio(list => list.map(item => item.inputName === source.inputName ? { ...item, volumeMul, volumeDb } : item));
+    setAudio(list => list.map(item => item.inputName === name ? { ...item, volumeMul, volumeDb } : item));
+    touched.current.set(name, Date.now());
+    const busy = nextVolume.current.has(name);
+    nextVolume.current.set(name, volumeMul);
+    if (busy) return;
     try {
-      await client.call('SetInputVolume', { inputName: source.inputName, inputVolumeMul: volumeMul });
+      let sent: number | undefined;
+      while (sent !== nextVolume.current.get(name)) {
+        sent = nextVolume.current.get(name)!;
+        await client.call('SetInputVolume', { inputName: name, inputVolumeMul: sent });
+      }
     } catch (cause) {
-      notify(messageOf(cause, `Could not change ${source.inputName}`), 'error');
-      setAudio(await fetchAudioSources(client).catch(() => audio));
+      notify(messageOf(cause, `Could not change ${name}`), 'error');
+      fetchAudioSources(client).then(setAudio, () => undefined);
+    } finally {
+      nextVolume.current.delete(name);
+      touched.current.set(name, Date.now());
     }
   }
 
@@ -399,7 +446,7 @@ export function useObs(notify: Notify, showPreviews: boolean) {
   }, 'Could not refresh from OBS');
 
   return {
-    state, connected: state === 'connected', host, setHost, password, setPassword, error, wasConnected, justConnected,
+    state, connected: state === 'connected', client, remote, attachRemote, host, setHost, password, setPassword, error, wasConnected, justConnected,
     phase, live: phase === 'live' || phase === 'stopping', recording, replayActive, replaySaved,
     scenes, currentScene, previews, watchLevel, sceneItems, currentItems: sceneItems.filter(item => item.sceneName === currentScene), audio, stats,
     pending, failed, isPending: (key: string) => pending.includes(key),

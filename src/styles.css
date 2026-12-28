@@ -364,6 +364,14 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .sync.is-done .tile { border-color: transparent; background: var(--ok-bg); color: var(--ok); }
 .sync.is-done .tile svg { animation: tick var(--t2) var(--ease); }
 .sync.is-error { border-color: color-mix(in srgb, var(--live) 45%, transparent); background: var(--live-bg); }
+.dialog .sync, .details + .sync { margin: 14px 0 18px; }
+.waiting { min-height: 44px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); font-weight: 500; }
+.dialog-body > p.waiting { margin-bottom: 16px; color: var(--ink); }
+.panel .waiting, .panel .hint + .actions { margin-bottom: 16px; }
+.panel .hint + .actions { margin: 16px 0 0; }
+.waiting i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--warn); animation: blink 1.2s ease-in-out infinite; }
+.waiting.is-ready { border-color: color-mix(in srgb, var(--ok) 38%, transparent); background: var(--ok-bg); }
+.waiting.is-ready i { background: var(--ok); animation: none; }
 .i-pulse { animation: blink 900ms ease-in-out infinite; }
 .hint.small { margin-top: 12px; font-size: 14px; }
 .block + .block { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
