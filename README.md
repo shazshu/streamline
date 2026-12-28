@@ -64,6 +64,8 @@ This is a live view of the current browser's OBS connection, not a historical re
 
 The producer accepts a game/category, a stream vibe, and notes about the planned stream. It generates a title and description using local deterministic rules and templates.
 
+When Twitch is connected, generating a package also writes the title, category and tags to the channel through `PATCH /api/v1/integrations/twitch/channel`. OBS itself stores none of these; they belong to Twitch. This needs the `channel:manage:broadcast` permission, so accounts connected before it was requested must approve once more. Automatic updates can be turned off on the page.
+
 **This is not currently generative AI.** No model inference service or external AI provider is called by this feature. The product-facing label describes the intended workflow, while the current implementation is a local rules/template engine.
 
 ### Production
@@ -302,6 +304,7 @@ In addition to Better Auth's /api/auth/* endpoints, the Worker implements:
 | GET | /api/v1/integrations/twitch/callback | Handle Twitch OAuth callback. |
 | GET | /api/v1/integrations/twitch/status | Read Twitch connection status for the active workspace. |
 | GET | /api/v1/integrations/twitch/live | Retrieve current Twitch channel and stream data. |
+| PATCH | /api/v1/integrations/twitch/channel | Set the channel's title, category and tags. |
 | POST | /api/v1/integrations/twitch/disconnect | Revoke/remove the Twitch connection. |
 | Various | /api/auth/* | Better Auth endpoints, including sign-up, sign-in, session and sign-out. |
 

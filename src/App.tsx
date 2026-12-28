@@ -8,6 +8,7 @@ import { Palette, type Command } from './components/Palette';
 import { Sidebar, Topbar, pages } from './components/Shell';
 import { Accordion } from './components/ui';
 import { useAccount } from './hooks/useAccount';
+import { useTwitchSync } from './hooks/useTwitchSync';
 import { useObs } from './hooks/useObs';
 import { games, vibes, writePlan, type Plan, type PlanInput } from './lib/plan';
 import { readyChecks } from './lib/ready';
@@ -29,6 +30,16 @@ const twitchResults: Record<string, { message: string; tone: 'ok' | 'error' }> =
   connection_failed: { message: 'Twitch did not connect. Try again.', tone: 'error' },
 };
 
+/** The package survives the trip to Twitch and back, and a refresh, within this tab. */
+function loadPlan(): Plan | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('streamline-plan') || 'null');
+    return saved && Array.isArray(saved.titles) && saved.titles[saved.chosen] && typeof saved.category === 'string' && typeof saved.workspace === 'string' && Array.isArray(saved.tags) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>('overview');
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('streamline-theme') === 'light' ? 'light' : 'dark'));
@@ -36,9 +47,9 @@ export default function App() {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [dialog, setDialog] = useState<'obs' | 'workspace' | 'palette' | 'help' | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [planInput, setPlanInput] = useState<PlanInput>({ game: games[0], vibe: vibes[0], notes: 'Ranked matches, clutch moments and viewer interaction.' });
+  const [planInput, setPlanInput] = useState<PlanInput>({ game: games[0], custom: '', vibe: vibes[0], notes: 'Ranked matches, clutch moments and viewer interaction.' });
   const [navOpen, setNavOpen] = useState(false);
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(loadPlan);
   const [guestNote, setGuestNote] = useState(() => localStorage.getItem('streamline-guest-note') !== 'hidden');
 
   const notify = useCallback<Notify>((message, tone = 'ok') => setToast({ id: Date.now(), message, tone }), []);
@@ -64,7 +75,8 @@ export default function App() {
     const url = new URL(window.location.href);
     const result = url.searchParams.get('twitch');
     if (!result) return;
-    setPage('settings');
+    setPage(sessionStorage.getItem('streamline-return') === 'producer' ? 'producer' : 'settings');
+    sessionStorage.removeItem('streamline-return');
     const known = twitchResults[result] ?? twitchResults.connection_failed;
     notify(known.message, known.tone);
     url.searchParams.delete('twitch');
@@ -85,7 +97,7 @@ export default function App() {
   }, []);
 
   const go = (next: Page) => { setPage(next); window.scrollTo({ top: 0 }); };
-  const writeNow = () => { setPlan(writePlan(planInput)); };
+  const writeNow = () => { setPlan(writePlan(planInput, account.workspaceId)); };
   const togglePreviews = () => setPreviewsOn(value => { localStorage.setItem('streamline-previews', value ? 'off' : 'on'); return !value; });
   const toggleTheme = () => setTheme(value => (value === 'dark' ? 'light' : 'dark'));
   const endStream = () => setConfirmation({ title: 'End your stream?', body: 'This stops the broadcast for everyone watching.', action: 'End stream', onConfirm: () => void obs.stopStream() });
@@ -106,13 +118,17 @@ export default function App() {
     obs.audio.forEach(source => list.push({ id: `audio:${source.inputName}`, group: 'Audio', label: `${source.muted ? 'Unmute' : 'Mute'} ${source.inputName}`, run: () => void obs.toggleMute(source) }));
     (Object.keys(pages) as Page[]).forEach(id => list.push({ id: `page:${id}`, group: 'Go to', label: pages[id].label, blocked: id === page ? 'You are here' : undefined, run: () => go(id) }));
     list.push(
-      { id: 'plan', group: 'More', label: 'Write title and description', words: 'generate stream package ai producer', run: () => { writeNow(); go('producer'); } },
+      { id: 'plan', group: 'More', label: 'Write title and description', words: 'generate stream package ai producer', run: () => go('producer') },
       { id: 'theme', group: 'More', label: theme === 'dark' ? 'Use light theme' : 'Use dark theme', words: 'mode appearance', run: toggleTheme },
     );
     if (obs.connected) list.push({ id: 'disconnect', group: 'More', label: 'Disconnect OBS', run: () => void obs.disconnect() });
     if (account.status === 'guest') list.push({ id: 'signin', group: 'More', label: 'Sign in', words: 'account log in', run: () => setAuthMode('signin') });
     return list;
   }, [obs, account, page, theme, planInput]);
+
+  const sync = useTwitchSync(account, plan);
+  useEffect(() => { if (plan) sessionStorage.setItem('streamline-plan', JSON.stringify(plan)); }, [plan]);
+  const connectFromProducer = () => { sessionStorage.setItem('streamline-return', 'producer'); void account.connectTwitch(); };
 
   const openObs = () => setDialog('obs');
   return <div className="app" data-theme={theme}>
@@ -122,7 +138,7 @@ export default function App() {
       <Topbar page={page} obs={obs} theme={theme} onTheme={toggleTheme} onObs={openObs} onSearch={() => setDialog('palette')} onMenu={() => setNavOpen(true)} />
       <main className="page" key={page}>
         {page === 'overview' && <Overview obs={obs} account={account} checks={checks} go={go} onConnect={openObs} onEndStream={endStream} onAuth={() => setAuthMode('signup')} guestNote={guestNote} onDismissGuest={() => { setGuestNote(false); localStorage.setItem('streamline-guest-note', 'hidden'); }} />}
-        {page === 'producer' && <Producer input={planInput} setInput={setPlanInput} plan={plan} setPlan={setPlan} onWrite={writeNow} notify={notify} />}
+        {page === 'producer' && <Producer account={account} sync={sync} onConnect={connectFromProducer} onAuth={() => setAuthMode('signin')} input={planInput} setInput={setPlanInput} plan={plan} setPlan={setPlan} onWrite={writeNow} notify={notify} />}
         {page === 'production' && <Production obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'streamdeck' && <StreamDeck obs={obs} onConnect={openObs} onEndStream={endStream} />}
         {page === 'analytics' && <Analytics account={account} obs={obs} onAuth={() => setAuthMode('signin')} />}

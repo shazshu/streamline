@@ -91,6 +91,10 @@ const TWITCH_DISCONNECT_PATH =
   `${API_PREFIX}/integrations/twitch/disconnect`;
 const TWITCH_LIVE_PATH =
   `${API_PREFIX}/integrations/twitch/live`;
+const TWITCH_CHANNEL_PATH =
+  `${API_PREFIX}/integrations/twitch/channel`;
+/** The only permission requested: change the channel's title, category and tags. */
+const TWITCH_CHANNEL_SCOPE = "channel:manage:broadcast";
 const WORKSPACES_PATH = `${API_PREFIX}/workspaces`;
 
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -459,7 +463,7 @@ async function startTwitchConnection(
   authorizeUrl.searchParams.set("client_id", env.TWITCH_CLIENT_ID);
   authorizeUrl.searchParams.set("redirect_uri", redirectUri);
   authorizeUrl.searchParams.set("response_type", "code");
-  authorizeUrl.searchParams.set("scope", "");
+  authorizeUrl.searchParams.set("scope", TWITCH_CHANNEL_SCOPE);
   authorizeUrl.searchParams.set("state", state);
 
   // Fetch-based callers need the authorization URL as JSON so the
@@ -867,6 +871,147 @@ async function getTwitchLiveAnalytics(
       requestId,
     );
   }
+}
+
+interface TwitchCategory {
+  id: string;
+  name: string;
+}
+
+const comparableName = (value: string) =>
+  value.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Finds a category by its exact name, ignoring case and punctuation. Never guesses. */
+async function findTwitchCategory(
+  name: string,
+  headers: Record<string, string>,
+): Promise<TwitchCategory | null> {
+  const wanted = comparableName(name);
+  if (!wanted) return null;
+
+  const lookups = [
+    `https://api.twitch.tv/helix/games?name=${encodeURIComponent(name)}`,
+    `https://api.twitch.tv/helix/search/categories?first=50&query=${encodeURIComponent(name)}`,
+  ];
+
+  for (const lookup of lookups) {
+    const response = await fetch(lookup, { headers });
+    if (!response.ok) continue;
+    const result = await response.json() as { data?: TwitchCategory[] };
+    const match = result.data?.find((item) => comparableName(item.name) === wanted);
+    if (match) return match;
+  }
+
+  return null;
+}
+
+/** Writes the title, category and tags to the connected Twitch channel. */
+async function updateTwitchChannel(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const requestId = crypto.randomUUID();
+  const fail = (code: string, message: string, status: number) =>
+    errorResponse(code, message, status, requestId);
+
+  const user = await getAuthenticatedUser(request, env);
+  if (!user) {
+    return fail("UNAUTHORIZED", "Sign in to update your Twitch channel.", 401);
+  }
+
+  const workspaceId = await getWorkspaceForRequest(request, user.id, env);
+  if (!workspaceId) {
+    return fail("WORKSPACE_NOT_FOUND", "Your workspace could not be found.", 404);
+  }
+
+  const body = await request.json().catch(() => null) as {
+    title?: unknown;
+    category?: unknown;
+    tags?: unknown;
+  } | null;
+
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  const category = typeof body?.category === "string" ? body.category.trim() : "";
+  const tags = body?.tags ?? [];
+
+  if (!title || [...title].length > 140) {
+    return fail("INVALID_TITLE", "A Twitch title needs 1 to 140 characters.", 400);
+  }
+  if (category.length > 140) {
+    return fail("INVALID_CATEGORY", "That category name is too long.", 400);
+  }
+  if (
+    !Array.isArray(tags) ||
+    tags.length > 10 ||
+    tags.some((tag) => typeof tag !== "string" || !/^[\p{L}\p{N}]{1,25}$/u.test(tag))
+  ) {
+    return fail("INVALID_TAGS", "Use up to 10 tags of 25 letters or numbers, without spaces.", 400);
+  }
+
+  const permission = () => fail(
+    "TWITCH_PERMISSION_REQUIRED",
+    "Twitch needs your permission before STREAMLINE can change your stream title.",
+    403,
+  );
+
+  const { accessToken, account } = await getValidTwitchAccessToken(workspaceId, env);
+  const stored = await env.DB.prepare(`
+    SELECT scopes_json FROM connected_accounts WHERE id = ? AND workspace_id = ? LIMIT 1
+  `).bind(account.id, workspaceId).first<{ scopes_json: string }>();
+
+  if (!(JSON.parse(stored?.scopes_json || "[]") as string[]).includes(TWITCH_CHANNEL_SCOPE)) {
+    return permission();
+  }
+
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    "Client-Id": env.TWITCH_CLIENT_ID,
+  };
+  const channelUrl =
+    `https://api.twitch.tv/helix/channels?broadcaster_id=${encodeURIComponent(account.provider_user_id)}`;
+  const match = category ? await findTwitchCategory(category, headers) : null;
+
+  const update = await fetch(channelUrl, {
+    method: "PATCH",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ title, tags, ...(match ? { game_id: match.id } : {}) }),
+  });
+
+  if (!update.ok) {
+    const detail = await update.json().catch(() => null) as { message?: string } | null;
+    console.error("Twitch channel update failed:", update.status, detail?.message ?? "");
+    if (update.status === 401 || update.status === 403) return permission();
+    if (update.status === 429) {
+      return fail("TWITCH_RATE_LIMITED", "Twitch is receiving too many changes. Try again in a minute.", 429);
+    }
+    return fail(
+      "TWITCH_UPDATE_REJECTED",
+      update.status === 400 && detail?.message
+        ? `Twitch did not accept this: ${detail.message}`
+        : "Twitch could not save the change. Try again.",
+      502,
+    );
+  }
+
+  // Report what Twitch now holds, not what was asked for.
+  const check = await fetch(channelUrl, { headers });
+  const saved = check.ok
+    ? (await check.json() as { data?: { title: string; game_name: string; tags?: string[] }[] }).data?.[0]
+    : undefined;
+
+  return jsonResponse(
+    {
+      data: {
+        title: saved?.title ?? title,
+        category: saved?.game_name ?? match?.name ?? null,
+        categoryFound: category ? Boolean(match) : null,
+        tags: saved?.tags ?? tags,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    200,
+    requestId,
+  );
 }
 
 async function handleTwitchCallback(
@@ -1483,6 +1628,23 @@ export default {
           requestId,
           responseOrigin,
         );
+      }
+    }
+
+    if (url.pathname === TWITCH_CHANNEL_PATH) {
+      if (request.method !== "PATCH") {
+        return errorResponse("METHOD_NOT_ALLOWED", "Only PATCH is supported for this endpoint.", 405, requestId, responseOrigin);
+      }
+
+      try {
+        const response = await updateTwitchChannel(request, env);
+        if (!responseOrigin) return response;
+        const headers = new Headers(response.headers);
+        addCorsHeaders(headers, responseOrigin);
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      } catch (error) {
+        console.error("Twitch channel route failed:", error instanceof Error ? error.message : "Unknown error");
+        return errorResponse("TWITCH_UPDATE_FAILED", "Could not reach Twitch. Check the connection in Settings.", 502, requestId, responseOrigin);
       }
     }
 

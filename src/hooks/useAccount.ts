@@ -4,6 +4,8 @@ import type { AuthStatus, AuthUser, Notify, TwitchConnection, TwitchLiveData, Tw
 
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
+export type SavedChannel = { title: string; category: string | null; categoryFound: boolean | null; tags: string[]; updatedAt: string };
+
 export function useAccount(notify: Notify, watchTwitch: boolean) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -148,6 +150,14 @@ export function useAccount(notify: Notify, watchTwitch: boolean) {
     }
   }
 
+  /** Sends the stream title, category and tags to Twitch and returns what Twitch saved. */
+  async function saveChannel(info: { title: string; category: string; tags: string[] }) {
+    const result = await api<{ data: SavedChannel }>('/api/v1/integrations/twitch/channel', 'Could not update Twitch.', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', ...workspaceHeader(workspaceId) }, body: JSON.stringify(info),
+    });
+    return result.data;
+  }
+
   async function disconnectTwitch() {
     if (twitchBusy) return;
     setTwitchBusy(true);
@@ -196,7 +206,7 @@ export function useAccount(notify: Notify, watchTwitch: boolean) {
     status, signedIn, user, workspaces, workspaceId, workspace: workspaces.find(item => item.id === workspaceId), workspaceError,
     selectWorkspace: (id: string) => { if (id !== workspaceId) activate(id); }, createWorkspace, reloadWorkspaces: () => loadWorkspaces(),
     signIn, signUp, signOut,
-    twitchStatus, twitch, twitchBusy, twitchError, loadTwitch: () => loadTwitch(), connectTwitch, disconnectTwitch,
+    twitchStatus, twitch, twitchBusy, twitchError, loadTwitch: () => loadTwitch(), connectTwitch, saveChannel, canEditChannel: Boolean(twitch?.scopes.includes('channel:manage:broadcast')), disconnectTwitch,
     channel, channelStatus, channelError, channelRefreshing, loadChannel: () => loadChannel(),
   };
 }
