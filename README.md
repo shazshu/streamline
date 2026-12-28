@@ -6,6 +6,11 @@ STREAMLINE is a browser-based creator operations dashboard for managing an OBS p
 
 The frontend and API are deployed separately.
 
+- **Production frontend:** https://streamline-9lo.pages.dev
+- **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
+- **Repository:** https://github.com/shazshu/streamline
+- **Version:** 0.6.0
+
 ## Purpose and vision
 
 Streaming is more than going live. Creators prepare scenes and sources, check audio and output state, manage their channel, monitor a broadcast, and review performance. These activities are commonly split between OBS, a streaming platform dashboard, browser tabs, and utility tools.
@@ -29,10 +34,6 @@ STREAMLINE is being built around a different workflow: keep the game on the main
 
 Remote control is implemented through a private relay between devices signed in to the same account. The computer connected to OBS must keep STREAMLINE open, remain connected to OBS, and have device sharing enabled in Settings. The relay forwards supported commands; it is not a hardware control surface or a general-purpose tunnel. See [Remote control from another device](#remote-control-from-another-device).
 
-- **Production frontend:** https://streamline-9lo.pages.dev
-- **API Worker:** https://streamline-api.shahzilakhtar777.workers.dev
-- **Repository:** https://github.com/shazshu/streamline
-- **Version:** 0.6.0
 
 ## Contents
 
